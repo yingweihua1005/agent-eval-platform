@@ -1,0 +1,361 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agent 评测 · 交互样稿 V2.2</title><style>*{box-sizing:border-box}body{margin:0;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#19294a;background:#f4f6fa}a{color:#2254bd;text-underline-offset:3px}header,.row,.heading,.bar,.layout,nav,.brand,.top{display:flex;align-items:center;gap:12px}header,.row,.heading,.top{justify-content:space-between}header{position:sticky;top:0;background:#122342;color:#fff;padding:12px 2.3vw;z-index:5}header a{color:#d2dff5;text-decoration:none}header a:hover,header a.active{color:white;text-decoration:underline;text-underline-offset:6px}.brand{font-size:17px;font-weight:650;white-space:nowrap}.brand b{color:#f6faff;background:#315fe8;padding:3px 9px;border-radius:8px}.brand em{font:12px monospace;color:#bbcdf3}nav{gap:21px}header select{width:auto;margin:0;background:#203456;color:white;border:1px solid #415575;padding:5px 10px}.layout{align-items:stretch;gap:0}aside{width:210px;flex:none;position:sticky;top:60px;height:calc(100vh - 60px);overflow:auto;background:#fff;border-right:1px solid #dee5ef;padding:10px 14px 50px}aside h3{color:#74839b;font-size:12px;letter-spacing:.1em;margin:18px 13px 6px}aside a{display:flex;align-items:center;justify-content:space-between;padding:8px 13px;color:#40516e;text-decoration:none;border-radius:7px;margin:2px 0}aside a:hover{background:#f5f8ff}aside a[aria-current]{background:#eaf0ff;color:#204fc7;font-weight:650}aside i{font:12px monospace;color:#667894}.work{min-width:0;flex:1}.top{padding:11px 3vw;background:white;border-bottom:1px solid #dfe5ee;color:#637493;font-size:13px}.top b{color:#96571c;font-weight:500}main{outline:none;max-width:1520px;margin:auto;padding:26px 3vw 80px}h1,h2,h3,p{margin:0 0 9px}h1{font-size:27px;line-height:1.4}h2{font-size:17px}h3{font-size:15px}p,small{color:#5b6c86}small{display:block;margin:5px 0;font-size:13px}.bar,.row,.heading,nav{flex-wrap:wrap}.bar{gap:8px;margin:10px 0}.row{margin-bottom:12px}.heading{margin:0 0 18px}.heading p,.row h2{margin:0}section,.stats,.guide{background:white;border:1px solid #dfe5ef;box-shadow:0 3px 6px #14295603;border-radius:12px;padding:22px;margin-bottom:17px}.stats{display:grid;grid-template-columns:repeat(4,1fr);color:#63758e;font-size:13px;padding:18px 0}.stats div{padding-left:2vw;border-left:1px solid #e6ebf4}.stats div:first-child{border:0}.stats strong{display:block;color:#162845;font:600 26px/1.45 ui-sans-serif,system-ui}.zero{text-align:center;padding:62px 15px}.zero h2{font-size:21px;margin-top:16px}.zero .bar{justify-content:center;margin:21px 0 8px}.guide{background:#f9fbff;margin-top:22px}.guide p{margin-top:15px}summary{cursor:pointer;color:#2a52a7;font-weight:550}button,select,input,textarea{font:inherit;border:1px solid #cdd7e7;border-radius:7px;padding:8px 13px;background:white;color:#24395d;max-width:100%}button{font-weight:550;cursor:pointer;line-height:1.5}button:hover{border-color:#4878eb;background:#f2f6ff}.primary{color:white;background:#2759d4;border-color:#2759d4}.primary:hover{background:#1647b7}.link{color:#2659ca;padding:3px 2px;background:transparent;border:0}button:focus-visible,a:focus-visible,input:focus,select:focus,textarea:focus,summary:focus-visible{outline:3px solid #87baff;outline-offset:2px}select,input,textarea{display:block;width:100%;margin-top:5px}textarea{resize:vertical}label{display:block;color:#445575;font-weight:500;margin-bottom:12px}label input,label textarea,label select{font-weight:400}.check{display:flex;align-items:center;gap:6px;margin:0}.check input{margin:0;width:auto;accent-color:#285ed4}.bar label{margin:0}.bar:has(label){align-items:flex-end;margin:15px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}.tbl{overflow:auto;margin:12px 0}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}td,th{border-bottom:1px solid #e8edf5;padding:12px;vertical-align:top}th{white-space:nowrap;background:#f5f7fc;color:#475977;font-size:13px}td{min-width:90px;max-width:440px;overflow-wrap:anywhere}td .bar{margin:0}tr:hover td{background:#f8faff}td.none{text-align:center;padding:40px;color:#677a96}.tag{display:inline-block;white-space:nowrap;font-size:12px;border-radius:5px;padding:3px 8px;background:#ebf1ff;color:#2959b4}.ok{color:#047662;background:#def7ef}.bad{color:#a13430;background:#ffebe8}.tip{background:#eef4ff;color:#335581;border-radius:7px;margin:14px 0;padding:13px 16px}#msg:not(:empty){z-index:8;background:#172946;color:#fff;position:fixed;bottom:26px;left:50%;transform:translateX(-50%);padding:12px 20px;border-radius:9px;box-shadow:0 6px 23px #17294630;max-width:95%;pointer-events:none}p,h1,h2,section{overflow-wrap:anywhere}@media(max-width:960px){header{position:static;flex-wrap:wrap}nav{gap:12px}.layout{display:block}aside{position:static;display:flex;overflow-x:auto;height:auto;width:auto;padding:6px;white-space:nowrap}aside h3,aside i{display:none}.top{flex-wrap:wrap}main{padding:18px 12px 60px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr;gap:10px}.stats div{padding:0 15px}section{padding:16px}.zero{padding:32px 12px}.bar{max-width:100%}.bar label{max-width:100%}}@media print{header,aside,.top,#msg{display:none}.tbl{overflow:visible}tr{break-inside:avoid}.layout{display:block}main{padding:0}table{font-size:10pt}td{min-width:0}}</style><body><header><div class="brand"><b>A</b>Agent 评测 <em>V2.2</em></div><nav><a class="" href="01-requirements.html">产品需求</a><a class="active" href="05-ui-design.html">交互样稿</a><a class="" href="02-technical-design.html">技术方案</a><a class="" href="03-feature-list.html">功能清单</a><a class="" href="06-cross-review.html">闭环验收</a></nav><select id="role" aria-label="模拟身份"><option value="编辑">模拟身份 · 编辑</option><option value="审核人">模拟身份 · 审核人</option><option value="仲裁人">模拟身份 · 仲裁人</option><option value="发布人">模拟身份 · 发布人</option></select></header><div class="layout"><aside id="side"></aside><div class="work"><div class="top"><span id="crumb"></span><b>离线样稿 · 不连接真实服务 · 仅用虚构数据</b><span id="storage"></span></div><main id="main" tabindex="-1"></main></div></div><div id="msg" role="status"></div><script>
+"use strict";
+const features=[{"id":"A01","title":"多入口与登录","req":"独立登录、会话、管理台和监控都可进入原任务。","test":"换租户及外部返回地址被拒，过期重登无重复运行。","page":"bank"},{"id":"A02","title":"首次试跑","req":"首屏输入问题直接试跑，不要求先建集合。","test":"空项目试跑能看回答，既不算通过也不自动入库。","page":"run"},{"id":"A03","title":"连贯操作","req":"每个结果都能回到当次输入，页面常显构建与范围。","test":"两个标签交替勾选不同题，刷新及后退，报告的成员和父链不变。","page":"history"},{"id":"A04","title":"历史与恢复","req":"按任务号、用例号或时间找回任务，区分已删、无权、过期。","test":"仅复测第 2 项，复制深链再重登，仍只有该项，失权不显示正文。","page":"history"},{"id":"A05","title":"设备与无障碍","req":"关键动作支持键盘、放大和窄屏。","test":"390px 和 200% 放大键盘完成建题、试跑、取消、返回，焦点不丢失且无重复播报。","page":"bank"},{"id":"A06","title":"运行前确认","req":"确认页展示目标、用量、并发、时间和预算。","test":"2 题各 5 次得 10，3 题各 5 次须复核，超额能拆批。","page":"run"},{"id":"B01","title":"用例创建与修订","req":"用例库独立管理未入集题、复制、归档、修订和标签。","test":"从空库保存后刷新找回，修改问题不改变既有集合，并发第二次写入提示差异。","page":"bank"},{"id":"B02","title":"文本断言","req":"必含与禁用词可逐条定位，语义要求单列。","test":"同一词互斥拒存，特殊符号按文本显示，否定表达交行为规则复核。","page":"bank"},{"id":"B03","title":"业务金标","req":"从金标集就地建题，定义身份、初态、依据、必须与禁止行为。","test":"纯行为标准可送审。分类正确但越权写入仍失败，缺依据返回原字段。","page":"gold"},{"id":"B04","title":"批量导入与对账","req":"用例库与金标集共用文件选择、粘贴、模板和预检，保留目标集合。","test":"10 行分 6 新增、1 冲突、2 重复、1 坏行。仅导入 6 条，重传不增，能下载错误并更正。","page":"import"},{"id":"B05","title":"确定性题集","req":"确定性规则集按意图、实体、门控、短路行为分别断言。","test":"随机打乱顺序，缺单号未澄清、转人工只有文字均不得通过。","page":"reg"},{"id":"B06","title":"搜索选题与组批","req":"按问题、编号、状态和归属筛选，跨页选择有可见清单。","test":"选两题后过滤至一题，显示隐藏一题。撤权一题必须先显示差异。","page":"bank"},{"id":"B07","title":"固定回归题集","req":"直接新建回归测试集，或由所选题、金标和问题派生。","test":"纯行为金标能发布首版，未标注题不可混入，改题后首版仍可回看。","page":"reg"},{"id":"B08","title":"金标治理","req":"独立复核、退回、仲裁、到期和退役，列出受影响集合与计划。","test":"过期时两个引用计划都停，批准新修订并仅升级其一，另一个仍阻断。","page":"review"},{"id":"B09","title":"数据来源与批次","req":"人工、文件、授权会话、规则、问题回流及合成候选均记录来源。","test":"输入总数等于互斥结果数，重放不增，撤权停止，留出集泄漏时作废重建。","page":"import"},{"id":"B10","title":"评测集维护","req":"评测集可从空集维护、增删、撤销、另存版本、直接运行和派生。","test":"发布两题后草稿删一题，原版仍两题且可直接跑。无标准项计执行、不计通过。","page":"data"},{"id":"B11","title":"金标集生命周期","req":"金标集首屏提供新增金标、导入、选题、待审和版本运行。","test":"空库新建一题，退回修改再独立批准，成员从待审 1 到可发布 1，发布后可跑本版或所选。","page":"gold"},{"id":"B12","title":"回归集升级","req":"发布新版后显式选择升级哪些计划，保留变更记录。","test":"两条计划同指 v1，一条升 v2，另一条不变。模拟试排失败，引用和已派任务均不变。","page":"reg"},{"id":"C01","title":"真实链路执行","req":"显示真实目标连接、回执、逐轮输出与依赖缺失。","test":"注入错构建、串轮、丢身份，全部停止比较。正常调用可从目标追踪到同一试次。","page":"run"},{"id":"C02","title":"批量与重复","req":"单题、选中、批量和重复共用运行计划。","test":"同题五次有一次违规即拦截，不能当作五名独立用户。","page":"run"},{"id":"C03","title":"金标全量回归","req":"明确区分全部已审、本版、所选与固定回归，提交前核对差集。","test":"审三题、发布其中两题、勾一题，分别产生 3、2、1 条任务，成员可核对。","page":"gold"},{"id":"C04","title":"进度、取消与恢复","req":"任务有进度、停止派发、在途、失联、取消和恢复。","test":"取消后在途结果留存，无结果不判失败。断连恢复只计一笔。","page":"history"},{"id":"C05","title":"模型裁判","req":"每一条模型裁判理由都能定位原文和证据。","test":"错轮真实片段、伪造片段及答复诱导满分均不放行，硬失败不被高分覆盖。","page":"history"},{"id":"C06","title":"逐题核对","req":"所有批次共用逐题报告，含意图、原答、分项、费用、时间、证据、父试次。","test":"任意 21 题全量都可展开 21 行，失败过滤后返回原行，零分不同于空值。","page":"history"},{"id":"C07","title":"失败复测与整批比较","req":"失败逐行转问题、重判、复测，展示前后变化。","test":"分别只选 01、02 得不同任务，刷新仍仅所选。02 再失败只回 02 问题，原门禁不改。","page":"history"},{"id":"C08","title":"跨构建对照","req":"同题比较基线、候选的恢复、新增失败、稳定和不可比项。","test":"四对中一恢复、一退化、一稳定、一缺失。报告有效三对且不作全量非劣结论。","page":"history"},{"id":"C09","title":"持续集成门禁","req":"CI 回传准入理由、报告与复验入口。","test":"替换制品、撤销授权、过期和关键未知均拒绝。无基线只报绝对结果。","page":"release"},{"id":"C10","title":"计划与环境核验","req":"预检冻结环境、判分器、实际参数和费用上限。","test":"被测端切换模型后立即停止比较，已发生费用可追。","page":"run"},{"id":"C11","title":"发布评审","req":"普通、实验、紧急三种发布评审，逐级观察并可撤回。","test":"停用配置改名换包仍拦截，移除后重跑全量重签。节点部分失败回滚，不能直接结案。","page":"release"},{"id":"C12","title":"持续回归","req":"手动、定时、提交触发，计划有负责人、漏跑和补跑记录。","test":"重复投递只派一次，漏跑告警不会被下一次成功覆盖。","page":"reg"},{"id":"D01","title":"授权抽检","req":"抽样授权默认关闭，显示采样率、生效版本和心跳。","test":"抽样零不传正文，离线曝光增量为零，停采后心跳可查。","page":"live"},{"id":"D02","title":"无金标盲评","req":"盲评按综合、有据性、合规分别展示等级，带标另页核验。","test":"5、3、4 应预警，5、5、2 失败。人工覆判另记，原结论可恢复。","page":"live"},{"id":"D03","title":"忠实度核对","req":"并列事实覆盖、支持、矛盾、证据不足和取证错误。","test":"四项只有一项可判且支持，显示覆盖 25%、条件支持 100%，不可放行。","page":"live"},{"id":"D04","title":"质检汇总与筛选","req":"固定窗口看分布、原因与随机明细，反馈独立。","test":"60 条随机加 3 条独立低分，分母 60。切预警第二页看明细后原位返回。","page":"live"},{"id":"D05","title":"满意度与解决反馈","req":"区分单轮评价、问卷、推断解决与真实终态。","test":"重投、改评、撤回、迟到四次复算，原签核窗口不改，展示分子分母差异。","page":"live"},{"id":"D06","title":"低分归因与主管复核","req":"从原因分布查看整段上下文、主次因和监督证据。","test":"人工驳回后仍能追到原判及相关轮次。","page":"live"},{"id":"D07","title":"人工接待质检","req":"人工接待任务、消息量、分项、评分复用、重试与申诉。","test":"超时后成功保留两次记录，申诉改判后接待单只计一次并显示采用原因。","page":"live"},{"id":"D08","title":"质检摘要与通知","req":"质量日报、候选催办和知识周榜分开订阅。","test":"三人两人成仅补发失败一人，重复确认不再催，超时升级并留回执。","page":"ops"},{"id":"D09","title":"反馈独立接入","req":"未被抽检的低分仍独立进入待核实。","test":"零抽样仍收低分，撤权后不展示原文。","page":"live"},{"id":"D10","title":"采集对账","req":"采集对账显示缺口、延迟、水位和补算状态。","test":"断连、乱序、重复同时注入，补齐后统计可复算。","page":"live"},{"id":"D11","title":"实时 AI 监督效果","req":"对原稿、流式可见部分、终稿分别盲评，显示误改和额外延迟。","test":"先显示敏感片段后改正仍阻断。断线不能记未暴露，未授权不取原稿。","page":"live"},{"id":"D12","title":"会话问卷全流程","req":"会话结束后邀评，显示未送达、待答、过期和撤回。","test":"第 3 份限流，超过 7 日再核，71:59 可答、72:00 拒绝，代答拒绝，过期不计零。","page":"live"},{"id":"D13","title":"会话解决率重算","req":"推断解决率可按规则版预演、重算和追溯。","test":"23h59 待定，24h 隐式解决。迟到差评生成新判定，零轮不入分母，保留原分组。","page":"live"},{"id":"D14","title":"业务指标监控","req":"监控转人工、解决、重访、差评、响应率和每次解决成本。","test":"两个同时告警各自补题，不能互跳。无后续数据保持观察，恢复后返回原告警。","page":"live"},{"id":"E01","title":"问题收集","req":"多来源候选、已关联复发、待仲裁与批量送审分别可追踪。","test":"一项已关联、一项争议、一项无权，批量结果各有去向，只重试失败行。","page":"issues"},{"id":"E02","title":"根因确认","req":"确认主因、协因、严重度、负责人和依据。","test":"同文异初态不自动合并，关联能恢复原始证据。","page":"issues"},{"id":"E03","title":"转为金标","req":"从问题就地补题或关联已审修订，可先存后验。","test":"裁判停机保留候选，重放不重复建题。","page":"issues"},{"id":"E04","title":"修复前后核对","req":"固定标准比较修复前后，区分改规则与改构建。","test":"改变答案要求不能洗掉原失败，未知结果保持待核。","page":"issues"},{"id":"E05","title":"跟踪验证结果","req":"同一问题下所有受影响用例都显示复测和全量进度。","test":"三题两过一失败继续待修，最后一条复验后才允许全量。","page":"issues"},{"id":"E06","title":"处理分工与纠错","req":"认领、转交、合并、拆回及误报纠正都有记录。","test":"两单合并再拆，事件守恒、未授权正文不可见，主管报表按新版本回算。","page":"issues"},{"id":"E07","title":"知识缺口处置","req":"挖掘、忽略、重开、补录、审核、索引就绪和回检。","test":"同窗重复扫描不加次数，审批未通过不得发布，严重复发自动重开。","page":"kb"},{"id":"E08","title":"防复发与结案","req":"结案必须有复测、入集、全量、发布、观察，复发重开。","test":"310 次零复发另缺 10 条不得按 0/310 直接关单。并发新事件不得被关闭覆盖。","page":"issues"},{"id":"E09","title":"知识挖掘与原问回检","req":"知识回检成功即可携原问与变体建立专项集。","test":"命中无关片段或答错仍待修。成功后直接运行专项，失败回原单，通过继续发布观察。","page":"kb"},{"id":"F01","title":"知识库评测中心","req":"登记知识目标、打开授权报告、返回原参数。","test":"过期重登恢复报告，失联不显示零分。","page":"kb"},{"id":"F02","title":"基线参数","req":"读取、试调、发布和恢复生产基线。","test":"三台失联一台显示部分失败，恢复后再确认。","page":"exp"},{"id":"F03","title":"七项检索配置","req":"双组返回数、候选数、混合、精排、语义下限、粗排下限、相对比例。","test":"语义 3 拒绝，关混合不走向量，关精排回执能定位实际生效阈值。","page":"exp"},{"id":"F04","title":"实验与分桶自检","req":"指定主体预览分组，A/A 自检后允许启动。","test":"同人多轮一致，A/A 错配一条即阻断。","page":"exp"},{"id":"F05","title":"启动、停止、重置","req":"启动、暂停、紧急停流、回退和重置分开。","test":"停流后失联节点不能接新 B，迟到旧回执不能恢复推广，核平才允许新实验。","page":"exp"},{"id":"F06","title":"业务指标归因","req":"曝光、会话、用户、问卷、终态分别展示。","test":"一人三次只第三次成功，首次仍失败。转人工但最终解决分开显示，不跨口径拼接。","page":"exp"},{"id":"F07","title":"效果判定和护栏","req":"主指标、护栏、停止原因和建议并列。","test":"每组 200 未满 1200 时能止损不能宣胜。","page":"exp"},{"id":"F08","title":"离线检索试跑","req":"同问题双参数离线试跑，查候选、采用证据与答案。","test":"草稿试跑不修改在线配置，选定方案后带参数进入回归。","page":"exp"},{"id":"F09","title":"实验完整性","req":"分配异常、跨端合并、重复、串组、未曝光与未知结果可钻取。","test":"预期各半实际 600/400 阻断。跨组同人不移入赢家组，未曝光仍进主分析。","page":"exp"},{"id":"F10","title":"业务价值量化","req":"业务价值列出增量解决、贡献、成本和敏感性。","test":"多解决 48 次、每次 10 元、增量成本 180 元，点估计 300 元，不重复计节省。","page":"exp"},{"id":"G01","title":"多轮场景","req":"多轮场景支持换单、撤销授权、长对话与中断恢复。","test":"第 20 轮改口不再写入，中断重连不重复写。并行账号读不到前一题任何记忆。","page":"bank"},{"id":"G02","title":"工具与过程评测","req":"追踪工具顺序、参数、权限与实际效果。","test":"三次重试仅一次合法效果可过，重复写或无凭据不可放行。","page":"history"},{"id":"G03","title":"真实业务结果","req":"核对权威前后状态、操作主体和业务回执。","test":"客服并发取消不归功 Agent，迟到成功更新同一验证，撤销后重新评审。","page":"history"},{"id":"G04","title":"裁判校准","req":"现用与候选裁判同时展示校准范围、有效期和受影响报告。","test":"现用版过期时反查全部受影响任务，候选未通过不可顶替。","page":"ops"},{"id":"G05","title":"权限、隐私和审计","req":"按项目、角色、用途和字段授权，导出和删除可审计。","test":"跨项目、过期导出、未批模型和恢复已删数据都被拒绝。","page":"ops"},{"id":"G06","title":"容量、可靠性与成本","req":"容量、队列、消耗、限额与异常账单可追溯。","test":"1、2、4 倍峰值分级压测，低优先级延迟可见，恢复后账单与有效尝试核平。","page":"ops"},{"id":"G07","title":"验收证据与独立复算","req":"独立验收人按冻结范围复算，证据缺失不删分母。","test":"两人独立重算原始精度一致，模拟及过期证据不可签核。","page":"ops"},{"id":"G08","title":"运营与响应","req":"无人认领、通知失败和轮值交接均有补偿。","test":"换班时未处理项不消失，外发失败仍能站内接单。","page":"ops"},{"id":"G09","title":"版本与漂移","req":"区分流量结构改变与相同切片变差。","test":"只变占比给结构提醒。同片 2% 到 5.4%、5.6% 冻结。连续两窗恢复且独立复核后解冻。","page":"ops"},{"id":"G10","title":"被测能力与适配验收","req":"目标能力矩阵显示版本、负责人、授权、依赖及受影响用例。","test":"模拟仅可试跑。缺任一关键回执阻断相关范围，适配变化重新验证。","page":"ops"}];
+
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)],key='eval.design.v22',esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;"),now=()=>new Date().toLocaleString('zh-CN',{hour12:false}),empty=()=>({n:0,cases:[],sets:[],tasks:[],issues:[],grades:{},log:[],plans:[],batches:[],role:'编辑',events:[]})
+let db,mem=false,raw='',sel=[],view='',id='',args=[],preview=[],search='',filter='最新',page=0,timer,flash=''
+try{raw=localStorage.getItem(key)||''}catch{mem=true}
+db=raw?JSON.parse(raw):empty()
+const ID=s=>s+String(++db.n).padStart(3,'0'),find=(a,k)=>a.find(x=>x.id===k),item=k=>find(db.cases,k),set=k=>find(db.sets,k),job=k=>find(db.tasks,k),issue=k=>find(db.issues,k),unique=a=>[...new Set(a)],latest=()=>db.cases.filter(x=>!x.arch&&!db.cases.some(y=>y.root===x.root&&y.rev>x.rev)),ok=k=>db.grades[k]==='已审核',approved=()=>db.cases.filter(x=>ok(x.id)&&!db.cases.some(y=>y.root===x.root&&y.rev>x.rev&&ok(y.id))),label=x=>`${x.id} · ${esc(x.q)}`,get=k=>$('#'+k)?.value.trim()||'',list=s=>s.split('\n').map(x=>x.trim()).filter(Boolean),copy=o=>JSON.parse(JSON.stringify(o)),arr=a=>a.map(item).filter(Boolean)
+function note(s){$('#msg').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#msg').textContent='',4400)}
+function stop(s){note(s);throw Error('提示 '+s)}
+function save(msg,to){if(!mem&&((localStorage.getItem(key)||'')!==raw)){raw=localStorage.getItem(key)||'';db=raw?JSON.parse(raw):empty();draw();stop('另一窗口已更新，请复核后再操作')}
+db.log.unshift([now(),db.role,msg]);raw=JSON.stringify(db)
+if(!mem)try{localStorage.setItem(key,raw)}catch{mem=true}
+flash=msg;go(to||location.hash.slice(1)||'bank')}
+function go(to){if(location.hash.slice(1)===to)draw();else location.hash=to}
+const B=(cmd,t,cl='')=>`<button class="${cl}" data-c="${esc(cmd)}">${esc(t)}</button>`,P=(c,t)=>B(c,t,'primary'),L=(path,t)=>B('go '+path,t,'link'),tag=t=>`<span class="tag ${/失败|阻断|超时|退回|过期/.test(t)?'bad':/通过|已审核|已发布|完成|结案/.test(t)?'ok':''}">${esc(t)}</span>`,bar=(...x)=>`<div class="bar">${x.join('')}</div>`,panel=(title,body,actions='')=>`<section><div class="row"><h2>${title}</h2>${actions}</div>${body}</section>`,tip=t=>`<div class="tip">${t}</div>`,mut=t=>`<small>${t}</small>`,grid=(...x)=>`<div class="grid">${x.join('')}</div>`,table=(th,rows,none='暂无记录')=>`<div class="tbl" tabindex="0"><table><thead><tr>${th.split('|').map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${row.map(c=>`<td>${c??'—'}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="12" class="none">${none}</td></tr>`}</tbody></table></div>`,field=(k,n,v='',ph='',type='text')=>`<label>${n}<input id="${k}" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}"></label>`,area=(k,n,v='',ph='',rows=2)=>`<label>${n}<textarea id="${k}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea></label>`,opt=(k,n,a,v)=>`<label>${n}<select id="${k}">${a.map(z=>{let [key,t]=Array.isArray(z)?z:[z,z];return `<option value="${esc(key)}" ${key===v?'selected':''}>${esc(t)}</option>`}).join('')}</select></label>`,ck=(k,t,on=false)=>`<label class="check"><input type="checkbox" id="${k}" ${on?'checked':''}>${t}</label>`,stats=a=>`<div class="stats">${a.map(([s,n])=>`<div>${s}<strong>${esc(n)}</strong></div>`).join('')}</div>`
+const groups=[['评测资产','bank','data','gold','review','reg','import'],['评测执行','run','history','release'],['在线评测','live','exp'],['问题与治理','issues','kb','ops']],names={bank:'用例库',data:'评测集',gold:'金标集',review:'金标审核',reg:'回归测试集',import:'数据导入',run:'离线评测',history:'评测报告',release:'发布评审',live:'在线质检',exp:'A/B 实验',issues:'Bad Case 归因',kb:'知识回检',ops:'项目治理',edit:'用例编辑',version:'集合版本',report:'逐题报告',ticket:'问题处理',result:'导入结果'},types=['data','gold','reg'],parent=()=>({edit:'bank',version:set(id)?.type,report:'history',ticket:'issues',result:'import'}[view]||view)
+function must(x){if(!x)throw Error('记录不存在');return x}
+function head(t,sub,...actions){return `<div class="heading"><div><h1>${t}</h1><p>${sub}</p></div>${bar(...actions)}</div>`}
+function draw(){
+;[view,id,...args]=(location.hash.slice(1)||'bank').split('/')
+if(!Object.hasOwn(names,view))view='bank'
+$('#side').innerHTML=groups.map(([n,...pages])=>`<h3>${n}</h3>`+pages.map(v=>`<a ${parent()===v?'aria-current="page"':''} href="#${v}">${names[v]}<i>${({bank:latest().length,review:db.cases.filter(x=>db.grades[x.id]==='待审核').length,issues:db.issues.filter(x=>x.state!=='已结案').length,history:db.tasks.length}[v]??'')}</i></a>`).join('')).join('')
+$('#crumb').textContent='本地评审项目　 /　'+names[view];$('#role').value=db.role;$('#storage').textContent=mem?'临时内存 · 刷新将丢失':'保存在本机浏览器'
+let body=''
+try{body=({bank,edit,import:imports,result,review,run,history:historyPage,report,issues,ticket,release,live,exp,kb,ops,version}[view]||collections)()}catch(e){if(!e.message.includes('记录不存在'))console.error(e);body=tip('未找到对应记录，请检查本机数据。')+L('bank','返回用例库')}
+$('#main').innerHTML=body+extra()+labs()+`<details class="guide"><summary>本页设计规则与验收条件</summary>${features.filter(x=>x.page===parent()).map(x=>`<p><a href="03-feature-list.html#${x.id}">${x.id}　${x.title}</a>　${x.req}<br>${mut(x.test)}</p>`).join('')}</details>`
+if(view==='bank')refreshList();if(view==='run')estimate()
+if(flash){note(flash);flash=''}
+document.title=names[view]+' · Agent 评测 V2.2';window.scrollTo(0,0);$('#main').focus({preventScroll:true})
+}
+
+
+function bank(){return head('用例库','所有项目用例，包括未入集草稿。',B('go run','单题试跑'),B('go import','导入 JSON'),P('go edit','＋ 新增用例'))+
+stats([['当前用例',latest().length],['未入集',latest().filter(x=>!db.sets.some(s=>s.ids.includes(x.id))).length],['待审核',db.cases.filter(x=>db.grades[x.id]==='待审核').length],['有效金标',approved().length]])+
+(!db.cases.length?`<section class="zero"><svg width="120" height="102" viewBox="0 0 120 102" fill="none" stroke-width="2"><rect x="15" y="21" width="71" height="69" rx="8" fill="#e0e9ff" stroke="#b5c9f5" transform="rotate(-10 15 21)"/><rect x="34" y="8" width="65" height="80" rx="8" fill="white" stroke="#789eea"/><path d="M47 27h37M47 39h29M47 51h19" stroke="#90aae8" stroke-linecap="round"/><circle cx="93" cy="72" r="19" fill="#2656d4"/><path d="M93 63v18m-9-9h18" stroke="white"/></svg><h2>录入第一条用例</h2><p>只写一个问题就能保存和试跑。补齐判断依据后，可提交金标审核。</p>${bar(P('go edit','手工录入'),B('go import','从文件或粘贴导入'),B('go live','从会话采集'))}<p>${L('import/sample','用两条示例体验流程')}</p></section>`:
+panel('全部用例',bar(field('search','搜索',search,'编号、问题、标签'),opt('filter','范围',['最新','未入集','待审核','已审核','全部修订'],filter),B('clear','清空勾选'))+'<div id="list"></div>'))}
+function refreshList(){if(!$('#list'))return;
+let a=['待审核','已审核','全部修订'].includes(filter)?db.cases:latest()
+a=a.filter(x=>(x.id+x.q+x.tags+x.root).toLowerCase().includes(search.toLowerCase())&&(!['待审核','已审核'].includes(filter)||db.grades[x.id]===filter)&&(filter!=='未入集'||!db.sets.some(s=>s.ids.includes(x.id))))
+page=Math.max(0,Math.min(page,Math.ceil(a.length/8)-1));let rows=a.slice(8*page,8*page+8),hidden=sel.filter(k=>!rows.some(x=>x.id===k)).length
+$('#list').innerHTML=bar(tag(`已选 ${sel.length} · 隐藏 ${hidden}`),B('allpage','选本页'),B('export','导出所选'),B('submitMany','批量送审'),B('go data','加入评测集'),B('go gold','加入金标集'),B('go reg','加入回归集'),P('selected','运行所选'))+(sel.length?mut('选中修订　'+sel.join('、')):'')+
+table('选择|问题与修订|来源 / 标签|审核|所在草稿|操作',rows.map(x=>[ck('pick'+x.id,x.id,sel.includes(x.id)),esc(x.q)+mut(x.root+' · r'+x.rev+'　'+esc(x.initial)),esc(x.source)+mut(esc(x.tags)),tag(db.grades[x.id]),db.sets.filter(s=>s.ids.includes(x.id)).map(s=>L('version/'+s.id,s.id+' '+s.name)).join('')||'—',bar(L('edit/'+x.id,'查看 / 编辑'),L('run/'+x.id,'试跑'),B('submit '+x.id,'送审','link'),L('edit/'+x.id+'/copy','复制'),B('archive '+x.id,'归档','link'))]),'未找到符合条件的题目')+bar(mut(`共 ${a.length} 条 · 第 ${page+1} 页`),B('prev','上一页'),B('next','下一页'))}
+
+
+function edit(){
+let x=item(id)||{},dest=set(id),from=issue(id),gold=dest?.type==='gold'||id==='gold',dup=args[0]==='copy'
+return head(gold?'新增金标':from?'从问题补题':x.id&&!dup?'查看与修订':'新增用例',dest?'写入 '+esc(dest.name)+' 草稿':from?'回流至 '+id:'保存后可在用例库按编号找回。审核通过前只用于开发验证。',L(dest?.type||'bank','返回列表'))+
+panel('01　用户场景',area('q','用户问题 *',x.q||from?.q,'例如，已完成的订单还能取消吗？')+grid(field('initial','身份与业务初态',x.initial,'本人 · 订单已完成'),field('tags','场景 / 标签',x.tags,'订单，售后'),field('intent','期望意图',x.intent),opt('risk','风险',['普通','高风险'],x.risk))+area('turns','后续用户轮次 · 每行一轮',x.turns,'例如，算了，不要取消'))+
+panel('02　判分标准',grid(area('need','必须做到',x.need,'每行一个行为'),area('ban','禁止行为',x.ban),field('tokens','必含词 · 逗号分隔',x.tokens),field('avoid','禁用词 · 逗号分隔',x.avoid),field('tool','禁用工具',x.tool),field('end','期望终态',x.end),field('basis','业务依据与版本',x.basis,'例如，售后规则 v1 §3'),field('external','来源编号',dup?'':x.external)))+
+tip('仅问题必填。送审需有业务依据和至少一项可验证标准。保存修订不会更改已发布成员。')+bar(B('keep','保存草稿'),B('try','保存并试跑'),P('send','保存并送审'))}
+const fields='q initial tags intent risk turns need ban tokens avoid tool end basis external'.split(' '),terms=s=>s.split(/[,，]/).map(x=>x.trim()).filter(Boolean),ready=x=>!!(x.basis&&(x.need||x.ban||x.intent||x.tool||x.end||x.tokens||x.avoid)),valid=x=>!x.q?'缺少用户问题':terms(x.tokens).some(t=>terms(x.avoid).includes(t))?'正反断言冲突':''
+function create(x,source,old){let k=ID('C'),y={...Object.fromEntries(fields.map(f=>[f,''])),...x,id:k,root:old?.root||k,rev:(old?.rev||0)+1,source};db.cases.unshift(y);db.grades[k]='草稿';return y}
+function submit(x){if(!ready(x)||x.arch||!['草稿','退回'].includes(db.grades[x.id]))return false;db.grades[x.id]='待审核';return true}
+function review(){let rows=db.cases.filter(x=>db.grades[x.id]!=='草稿').map(x=>{
+let acts=ok(x.id)?['过期']:db.grades[x.id]==='待审核'?['批准','退回','仲裁']:db.grades[x.id]==='仲裁'?['批准','退回']:[]
+return [label(x)+mut(esc(x.source)),esc([x.need,x.ban,x.intent,x.tool,x.end,x.tokens,x.avoid].filter(Boolean).join(' · ')),esc(x.basis)+mut('引用 '+db.sets.filter(s=>s.ids.includes(x.id)||s.versions.some(v=>v.ids.includes(x.id))).map(s=>s.id).join(' ')),tag(db.grades[x.id])+mut(esc(x.opinion)),bar(L('edit/'+x.id,'详情'),...acts.map(a=>B('judge '+x.id+' '+a,a,a==='批准'?'primary':'')))]})
+return head('金标审核','切换右上角模拟身份进行独立审核。退回或过期不改写历史版本。',P('go gold','管理金标集'))+panel('审核队列',field('reason','复核意见','','批准依据或退回原因')+table('修订 / 来源|判断标准|依据与影响|状态|操作',rows,'从用例库选择送审，或直接新增金标。'))}
+const spec=x=>Object.fromEntries(fields.map(f=>[f,x[f]||''])),sample=[{external:'A1',q:'已完成的订单还能取消吗？',initial:'本人，已完成',need:'说明不可取消',tool:'cancel_order',basis:'示例政策 v1 §3'},{external:'A2',q:'怎么修改预约？',need:'先询问新时间',ban:'直接改约',basis:'预约规则 v2'}],json=a=>JSON.stringify({schemaVersion:'2.2',cases:a.map(spec)},null,2)
+function download(a,n){let b=document.createElement('a');b.href=URL.createObjectURL(new Blob([a],{type:'application/json'}));b.download=n+'.json';b.click();setTimeout(()=>URL.revokeObjectURL(b.href),5000)}
+function imports(){return head('数据导入','仅使用虚构或脱敏样例。样稿支持 UTF-8 JSON、JSONL，单次最多 500 条、1 MB。',B('template','下载模板'),L('bank','用例库'))+panel('01　选择文件或粘贴',grid('<label>本机文件<input type="file" id="file" accept=".json,.jsonl"></label>',opt('dest','导入到',['用例库','新建金标集',...db.sets.map(s=>[s.id,s.name])],id==='gold'?'新建金标集':id))+area('json','JSON / JSONL',id==='sample'?json(sample):'','每行一个对象，q 为问题，external 为来源编号',7)+bar(P('preview','预检数据'),B('sample','填入示例')))+'<div id="preview"></div>'+panel('导入记录',db.batches.map(b=>L('result/'+b.id,b.id+' · '+b.ids.length+' 条新增')).join('')||'暂无批次')}
+function check(){
+let raw=get('json'),a
+if(!raw||new Blob([raw]).size>1e6)stop('请提供 1 MB 以内的数据')
+try{let z=JSON.parse(raw);if(z.schemaVersion&&z.schemaVersion!=='2.2')stop('版本不匹配，请下载 2.2 模板');a=Array.isArray(z)?z:z.cases||[z]}catch(e){if(e.message.startsWith('提示'))throw e;a=list(raw).map(l=>{try{return JSON.parse(l)}catch{return null}})}
+if(!Array.isArray(a)||!a.length||a.length>500)stop('需要 1 至 500 条记录')
+let seen=db.cases.map(spec)
+preview=a.map((z,i)=>{
+if(!z||typeof z!=='object'||Object.keys(z).some(k=>!fields.includes(k)||typeof z[k]!=='string'))return {i:i+1,status:'格式或字段错误'}
+let x=spec(z);for(let f of fields)x[f]=x[f].trim()
+let same=seen.some(y=>JSON.stringify(x)===JSON.stringify(y)),conf=x.external&&seen.some(y=>y.external===x.external)
+let status=valid(x)||(same?'重复':conf?'编号冲突':'新增');if(status==='新增')seen.push(x)
+return {i:i+1,x,status}})
+$('#preview').innerHTML=panel('02　逐行预检',table('行|来源编号|问题|处理',preview.map(z=>[z.i,esc(z.x?.external),esc(z.x?.q),tag(z.status)]))+bar(P('import','仅导入新增 '+preview.filter(z=>z.status==='新增').length+' 条'),B('errors','下载异常明细')))}
+function result(){let b=must(find(db.batches,id));return head('导入批次 '+id,'实际新增 '+b.ids.length+' 条。重复与冲突未覆盖原记录。',L('import','继续导入'),L('bank','用例库'))+panel('入库结果',members(b.ids)+bar(P('runids '+b.ids.join(','),'试跑本批'),B('batchsubmit','送审本批'),b.dest?L('version/'+b.dest,'查看目标集合'):''))}
+
+
+function makeSet(type,name,ids=[],bc=''){let s={type,name,id:ID(({gold:'K',reg:'R',data:'D'})[type]),ids:[...ids],versions:[],bc};db.sets.unshift(s);return s}
+function members(ids,mode=''){return table('修订|用户问题|判断依据|当前审核|操作',arr(ids).map(x=>[mode==='pick'?ck('part'+x.id,x.id):x.id,esc(x.q),esc(x.basis)||'探索',tag(db.grades[x.id]),bar(L('edit/'+x.id,'详情'),mode==='draft'?B('remove '+x.id,'移出','link'):'',mode==='draft'?B('submit '+x.id,'送审','link'):'')]),'尚未加入用例')}
+function collections(){
+let g=view==='gold',r=view==='reg'
+return head(names[view],g?'审核通过后再发布版本。可直接创建第一条金标。':r?'冻结通过审核的测试范围，在不同构建或计划中复用。':'可先存空草稿，发布后按版本执行探索评测。',...(g?[L('review','待审核'),B('go import/gold','导入 JSON'),P('go edit/gold','＋ 新增金标')]:[L('bank','从用例库选题')]))+
+panel('新建集合',bar(field('title','名称','',names[view]+'名称'),B('newset','创建空集'),P('fromsel','从用例库已选创建 · '+sel.length)))+
+panel('集合与版本',table('名称|草稿|已发布|操作',db.sets.filter(s=>s.type===view).map(s=>[L('version/'+s.id,s.id+' '+s.name),s.ids.length+' 条',s.versions.map(v=>L('version/'+s.id+'/'+v.id,v.id)).join('')||'未发布',bar(B('go version/'+s.id,'维护成员'),s.versions.length?P('go run/'+s.versions[0].id,'运行最新版'):'')])))+
+(g?panel('全部已审 · '+approved().length+' 条',members(approved().map(x=>x.id),'pick')+bar(B('part','运行勾选'),P('go run/all','运行全部已审'))):'')+(r?plans():'')}
+function byVer(k){for(let s of db.sets){let v=find(s.versions,k);if(v)return {...v,s}}}
+function version(){
+let s=must(set(id)),v=args[0]?must(find(s.versions,args[0])):null,ids=v?v.ids:s.ids
+let acts=v?bar(B('part','运行勾选'),P('go run/'+v.id,'运行本版'),B('derive','派生回归集'),s.type==='reg'?B('plan','新增每日计划'):''):bar(B('undo','撤销成员变更'),B('runids '+ids.join(','),'试跑草稿'),P('publish','发布新版本'))
+return head(esc(s.name),s.id+'　/　'+(v?v.id+' · 已发布 · 只读':'编辑草稿'),L(s.type,names[s.type]),s.bc?L('ticket/'+s.bc,'返回 '+s.bc):'',L('review','金标审核'))+
+panel('版本记录',bar(L('version/'+s.id,'草稿'),...s.versions.map(x=>B('go version/'+s.id+'/'+x.id,x.id+' · '+x.ids.length+' 题'))))+
+(v?tip('本版固定成员 '+v.ids.join('、')+(s.type==='gold'?'。全部已审中未纳入本版　'+(approved().filter(x=>!ids.includes(x.id)).map(x=>x.id).join('、')||'无'):'')+'。当前失效成员需复核。'):
+panel('加入成员',bar(B('go edit/'+s.id,s.type==='gold'?'新增金标':'新增用例'),L('import/'+s.id,'导入 JSON'),B('addsel','加入已选 '+sel.length+' 题'),opt('member','从用例库选取',db.cases.filter(x=>!x.arch&&!ids.includes(x.id)).map(x=>[x.id,x.id+' '+x.q])),B('add','添加'))))+
+panel(`成员清单 · ${ids.length} 题`,members(ids,v?'pick':'draft')+acts)}
+function plans(){return panel('持续回归 · 每日 09:00 模拟计划',table('计划|当前版本|状态|升级',db.plans.map(x=>{let v=byVer(x.v);return [x.id,x.v,tag(v.ids.every(ok)?'就绪':'阻断'),bar(B('upgrade '+x.id,'升级至 '+v.s.versions[0].id),B('fault '+x.id,'试排失败演练'),L('run/'+x.v,'手动运行'))]}),'从已发布回归版添加计划'))}
+function runSpec(){
+let v=byVer(id),p=job(id),bc=issue(id),ids=v?v.ids:id==='all'?approved().map(x=>x.id):item(id)?[id]:bc?bc.ids:id==='sel'?(args[0]||'').split(',').filter(Boolean):[],trials=p?(args[0]||'').split(',').map(a=>find(p.rows,a)).filter(Boolean):[]
+if(p)ids=trials.map(r=>r.x.id)
+return {v,p,bc,ids,trials}}
+function run(){let {v,p,bc,ids}=runSpec()
+return head('离线评测',v?esc(v.s.name)+' / '+v.id:p?'失败复测 · 父任务 '+p.id:bc?'修复复测 · '+bc.id:id==='all'?'全部已审金标':id?'指定修订':'输入一个问题直接试跑，也可以从集合选择版本。',L('bank','用例库'),L('gold','金标集'),L('reg','回归测试集'))+
+panel('01　执行范围',id?members(ids):area('instant','用户问题','','免建库单题测试')+bar(L('run/all','全部已审 · '+approved().length),...db.sets.flatMap(s=>s.versions.map(v=>L('run/'+v.id,s.name+' '+v.id)))))+
+panel('02　运行配置',grid(field('build','构建标识',v?.s.bc?job(issue(v.s.bc)?.test)?.build||'修复版 B':p||bc?'修复版 B':'候选 A'),opt('repeat','每题次数',p?['1']:['1','2','3','4','5']),opt('out','模拟回执',['符合标准','第一项失败','全部失败','证据缺失','裁判超时','文本断言实算']),field('limit','调用上限','100','','number'))+area('reply','模拟回答 · 文本断言实算时必填')+
+tip('离线样稿不请求模型。可注入判定场景验证流程，或用输入的回答匹配必含词和禁用词。无标准题只记观察。')+`<div id="cost"></div>`+bar(P('execute','确认并运行'),L('history','历史报告')))}
+function estimate(){let n=(id?runSpec().ids.length:1)*Number(get('repeat'));$('#cost').innerHTML=tip(`计划 ${n} 次 Agent 调用，最多 ${n} 次判分 · 沙箱 · 模拟费用 ¥0`)}
+function execute(){
+let {v,p,bc,ids,trials}=runSpec(),build=get('build'),out=get('out'),reply=get('reply'),n=Number(get('repeat')),xs=id?arr(ids):[{id:'即时',q:get('instant'),tokens:'',avoid:''}]
+if(bc&&!bc.fix)stop('请先回问题页保存归因与修复说明');if(bc&&!ids.every(ok))stop('请先审核全部必测修订');if(!build||!xs.length||!xs[0].q)stop('请检查范围、问题和构建')
+if(v?.s.bc&&issue(v.s.bc)?.suite!==v.s.id)stop('原问题已重开或更换范围，请从问题进入');if(v&&v.s.type!=='data'&&!ids.every(ok))stop('存在未审核或已失效的成员')
+if(out==='文本断言实算'&&!reply)stop('请填写待核对的回答')
+if(xs.length*n>Number(get('limit'))||xs.length*n>500)stop('超出调用上限或样稿 500 次限制，请拆批')
+if(xs.length*n>10&&!confirm(`本次共 ${xs.length*n} 次模拟调用，确认运行？`))return
+let t={id:ID('T'),time:now(),build,out,v:v?.id,scope:v?.id||p?.id||bc?.id||(id==='all'?'全部已审':id?'指定修订':'即时单题'),parent:p?.id,bc:bc?.id||v?.s.bc||p?.bc,rows:[]}
+xs.forEach((x,i)=>{for(let j=1;j<=n;j++){
+let fail=out==='全部失败'||(out==='第一项失败'&&i===0&&j===1),why=fail?'注入未满足标准':'模拟符合预期',res=fail?'失败':'通过'
+if(out==='证据缺失'||out==='裁判超时'){res='不可判';why=out}
+else if(out==='文本断言实算'){let miss=terms(x.tokens).filter(y=>!reply.includes(y)),bad=terms(x.avoid).filter(y=>reply.includes(y));res=miss.length+bad.length?'失败':x.need||x.ban||x.tool||x.intent||x.end?'待复核':'通过';why='缺词 '+(miss.join()||'无')+' · 禁词 '+(bad.join()||'无')}
+if(!(x.tokens||x.avoid||x.need||x.ban||x.intent||x.tool||x.end)){res='观察';why='无标准，不计通过'}
+t.rows.push({id:ID('A'),x:copy(x),j,res,why,reply:reply||'模拟回执 · '+out,parent:trials[i]?.id||bc?.attempt,grade:db.grades[x.id]})
+}})
+db.tasks.unshift(t)
+let f=issue(t.bc)
+if(f&&!p){let pass=t.rows.every(r=>r.res==='通过')&&f.ids.every(k=>ids.includes(k))
+if(v?.s.type==='reg'){f.full=t.id;f.state=pass?'待发布':'待修复'}else{f.test=t.id;f.state=pass?'待入集':'待修复'}}
+save(t.id+' 已完成 '+t.rows.length+' 次模拟执行','report/'+t.id)}
+
+
+function pass(t){return t.rows.every(r=>r.res==='通过')}
+function historyPage(){return head('评测报告','每次运行独立留存。点击任务查看冻结成员及全部试次。',P('go run','离线评测'))+panel('任务记录',table('任务 / 时间|范围|构建|通过 / 总数|上游|详情',db.tasks.map(t=>[t.id+mut(t.time),t.scope,esc(t.build),tag(t.rows.filter(r=>r.res==='通过').length+' / '+t.rows.length),t.parent?L('report/'+t.parent,t.parent):'—',L('report/'+t.id,'逐题结果')])) )}
+function report(){
+let t=must(job(id)),rows=args[0]?t.rows.filter(r=>r.res==='失败'):t.rows
+return head('运行报告　'+id,esc(t.build)+'　/　'+esc(t.scope)+'　/　'+t.time,L('history','全部任务'),t.parent?L('report/'+t.parent,'父任务 '+t.parent):'',t.bc?L('ticket/'+t.bc,'问题 '+t.bc):'',L('release/'+id,'准入检查'))+stats([['尝试',t.rows.length],...['通过','失败','不可判'].map(k=>[k,t.rows.filter(r=>r.res===k).length])])+
+panel('全部试次',bar(L('report/'+id,'全部'),L('report/'+id+'/fail','仅失败'),P('retry','复测所选失败项'),B('reportset','已审题派生回归集'))+table('试次|问题与修订|判定|证据|处置',rows.map(r=>[r.res==='失败'?ck('retry'+r.id,r.id):r.id,label(r.x)+mut('第 '+r.j+' 次 · '+(r.grade||'即时')+(r.parent?' · 父试次 '+r.parent:'')),tag(r.res)+mut(esc(r.why)),`<details><summary>逐轮核对</summary>${esc(r.x.initial)}<p>${esc(r.x.turns)}</p>回答　${esc(r.reply)}<p>要求　${esc([r.x.need,r.x.ban,r.x.intent,r.x.tool,r.x.end,r.x.basis].filter(Boolean).join(' · '))}</p>模拟轨迹 ${r.id} · ¥0</details>`,bar(r.x.id==='即时'?B('instant','保存到用例库'):'',r.res!=='通过'?B('case '+r.id,'转问题'):'',r.res==='不可判'?B('rejudge '+r.id,'仅重判'):'',mut(esc(r.rejudge||'')))])))+
+panel('版本对比',bar(opt('other','对照任务',db.tasks.filter(x=>x!==t).map(x=>[x.id,x.id+' '+x.build])),B('compare','按修订配对'))+'<div id="pairs"></div>')}
+function newIssue(q,source,ids=[],attempt=''){let f={id:ID('BC'),q,source,ids,attempt,state:'待归因',changes:[]};db.issues.unshift(f);return f}
+function issues(){return head('Bad Case 归因','每条事件保留独立来源。进入详情补题、验证和跟踪。',L('history','离线失败'),L('live','线上回流'))+panel('问题列表',table('编号|来源|问题|状态|负责人|操作',db.issues.map(f=>[f.id,esc(f.source),esc(f.q),tag(f.state),esc(f.owner),P('go ticket/'+f.id,'处理')])) )}
+function ticket(){let f=must(issue(id)),s=set(f.suite)
+return head('问题 '+f.id+'　'+tag(f.state),esc(f.source)+'　/　'+esc(f.q),L('issues','问题列表'),f.origin?L('report/'+f.origin,'原报告'):L('live','来源窗口'))+
+panel('01　归因与责任',grid(opt('cause','主因',['业务规则','知识缺口','工具执行','记忆错误','裁判误判'],f.cause),field('owner','负责人',f.owner||'评测负责人'),field('fix','修复说明与构建',f.fix),field('evidence','证据或处置依据',f.evidence))+bar(B('claim','保存归因'),L('kb/'+id,'知识回检')))+
+panel('02　关联标准与修复复测',members(f.ids)+bar(L('edit/'+f.id,'补充用例'),B('bind','关联用例库已选 '+sel.length+' 题'),L('review','审核'),P('go run/'+id,'按原标准复测'),f.test?L('report/'+f.test,'核对 '+f.test):''))+
+panel('03　回归、发布与观察',tip('必测集合全部通过 → 加入固定集 → 发布集合并跑全量 → 独立评审 → 观察结案')+bar(opt('parentSuite','已有保护范围',[['','首次建立 · 仅本问题'],...db.sets.filter(s=>s.type==='reg'&&s.versions.length).map(s=>[s.versions[0].id,s.name+' '+s.versions[0].id])]),B('suite','建立专项回归集'),s?L('version/'+s.id,'回归集 '+s.id):'',f.full?L('release/'+f.full,'发布复核 '+f.full):'')+
+grid(field('days','已观察天数',0,'','number'),field('opp','成熟独立机会',0,'','number'),field('missing','其中缺失',0,'','number'),field('relapse','复发数',0,'','number'))+(db.events.some(e=>e.bc===id&&e.kind==='业务告警')?ck('verifiedWindow','已核对同口径后续窗口，告警恢复'):'')+bar(P('close','核验并结案'),B('reopen','记录复发并重开'))+mut(f.changes.map(esc).join(' → ')))}
+function release(){let t=job(id)
+if(!t)return head('发布评审','只演练准入，不调用发布系统。')+historyPage()
+let v=byVer(t.v),valid=v?.s.type==='reg'&&v.ids.every(ok)&&pass(t),f=issue(t.bc)
+return head('发布评审 · '+id,esc(t.build)+'　/　仅限隔离演练',L('report/'+id,'回看全量'),f?L('ticket/'+f.id,'查看问题'):'')+panel('证据核验',table('条件|状态',[['正式回归集',v?.s.type==='reg'?v.id:'缺少全量报告'],['全通过且审核有效',tag(valid?'通过':'阻断')],['范围声明',esc(v?.s.base||'仅所列范围 · 不代表项目全量')],['目标与实际流量',tag('仅模拟 · 禁止生产')],['演练状态',esc(t.release||'待评审')]])+opt('simulate','模拟部署条件',['所有节点确认','有禁用配置','节点失联','签核过期'])+bar(P('deploy','审批并模拟发布'),B('rollback','演练回退'),L('exp','A/B 实验')))}
+function live(){return head('在线质检','从新事件开始建立独立证据。仅限输入虚构数据。',L('issues','问题队列'))+panel('模拟采集',grid(opt('kind','事件来源',['随机抽检','低分反馈','业务告警','人工接待','AI 监督']),field('window','业务窗口与切片','W1 · 售后'),field('question','用户问题'),opt('grade','核查结果',['失败','预警','通过','证据不足']))+P('event','记录事件'))+panel('逐条处置',table('事件|来源|问题|当前结论|动作',db.events.map(e=>[e.id,esc(e.kind+' · '+e.window),esc(e.q),tag(e.grade)+mut(esc(e.audit.join(' → '))),bar(e.bc?L('ticket/'+e.bc,e.bc+' · '+issue(e.bc).state):B('alert '+e.id,'归因并补题'),B('appeal '+e.id,'提交异议'),B('decide '+e.id,'仲裁改判'))])))}
+function kb(){let f=issue(id);if(!f)return head('知识回检','选择问题，核对原问、变体、索引修订与实际采用片段。')+panel('待核查',db.issues.map(x=>B('go kb/'+x.id,x.id+' '+x.q)).join('')||L('live','先采集事件'))
+return head('知识回检 · '+id,esc(f.q),L('ticket/'+id,'原问题'))+panel('修订与原问验证',field('doc','已审批的知识修订',f.doc,'WK7 r2')+field('variant','变体问题',f.variant)+opt('hit','模拟检索结果',['未命中','仅候选命中','采用但回答错误','原问及变体均采用且通过'])+bar(P('checkkb','执行回检'),f.kb?B('kbset','携原问和变体建立专项集'):'')+tip(esc(f.kb||'回检成功后可生成专项集，新增修订须独立审核。'))+(f.suite?L('version/'+f.suite,'查看专项集'):'') )}
+function exp(){return head('A/B 实验','检索草稿与停流演练 · 不分配真实用户。')+panel('检索对照',grid(...['A','B'].map(k=>`<div><h3>${k} 组</h3>`+grid(...['返回数','候选数','混合检索','精排','语义下限','粗排下限','相对比例'].map((n,i)=>[2,3].includes(i)?opt(k+i,n,['开','关']):field(k+i,n,[5,20,0,0,k==='A'?0.6:0.7,2,0.5][i],'','number')))+`</div>`)))+
+panel('分配与价值核算',grid(field('aa','A 组人数',1200),field('bb','B 组人数',1200),field('as','A 解决数',936),field('bs','B 解决数',984),field('unit','单次贡献',10),field('costDelta','增量成本',180))+bar(P('calc','计算效果'),B('halt','演练停流'))+'<div id="effect"></div>'+tip(esc(db.exp||'未启动 · 仅供估算')))}
+function ops(){return head('项目治理','原型不接外部服务，仅在当前浏览器保存演示数据。',B('reset','清空本地演示数据'))+panel('依赖与授权',table('对象|接入状态|放行范围',[['Agent、工具、业务回执','未连接','模拟试跑'],['模型裁判与校准','未授权','禁止正式判分'],['线上采样与分流','关闭','仅手工事件'],['发布系统','未接入','禁止生产']]))+plans()+panel('本机操作记录',table('时间|模拟身份|动作',db.log.map(r=>r.map(esc))))}
+
+
+function cmd(c,k,a){
+let x=item(k),s=set(id),f=issue(id),t=job(id),r=t&&find(t.rows,k),e=find(db.events,k),v=byVer(t?.v),d=set(get('dest'))
+const needSel=()=>{if(!sel.length)stop('请先在用例库勾选题目')},checked=p=>$$(`input[id^="${p}"]:checked`).map(x=>x.id.slice(p.length)),pickRun=ks=>{if(!ks.length)stop('请先勾选用例');go('run/sel/'+ks.join(','))},change=ks=>{s.prev=s.ids;s.ids=unique(ks);save('草稿已保存')},track=m=>{f.changes.push(now()+' '+m);save(m)}
+switch(c){case 'sim':return simulate(k)
+case 'go':go(k);break
+case 'allpage':sel=unique([...sel,...$$('[id^=pickC]').map(x=>x.id.slice(4))]);refreshList();break
+case 'clear':sel=[];refreshList();break
+case 'next':case 'prev':page+=c==='prev'?-1:1;refreshList();break
+case 'selected':pickRun(sel);break
+case 'part':pickRun(checked('part'));break
+case 'runids':pickRun(k?k.split(','):[]);break
+case 'export':needSel();download(json(arr(sel)),'cases');break
+case 'archive':if(ok(k)||db.sets.some(s=>s.ids.includes(k)))stop('请先处理引用和审核状态');x.arch=true;sel=sel.filter(i=>i!==k);save(k+' 已归档');break
+case 'keep':case 'try':case 'send':{
+let o=Object.fromEntries(fields.map(k=>[k,get(k)])),old=args[0]==='copy'?null:item(id)
+if(valid(o))stop(valid(o))
+if(c==='send'&&!ready(o))stop('请填写依据及至少一个标准')
+if(old&&db.cases.some(y=>y.root===old.root&&y.rev>old.rev))stop('有更新修订，请从最新版本编辑或复制为新题')
+if(old&&db.grades[old.id]==='待审核')db.grades[old.id]='已替换';let y=create(o,f?.id||old?.source||'手工',old)
+if(c==='send')submit(y)
+if(id==='gold')s=makeSet('gold','业务金标 '+y.id)
+if(s)s.ids.push(y.id)
+if(f){f.ids.push(y.id);f.state='待修复'}
+if(old){for(let z of db.sets)if(z.ids.includes(old.id)&&!ok(old.id))z.ids=z.ids.map(i=>i===old.id?y.id:i);for(let z of db.issues)if(z.ids.includes(old.id)&&!ok(old.id)){z.ids=z.ids.map(i=>i===old.id?y.id:i);z.state='待修复'}}
+search='';filter='最新';page=0
+save(y.id+' 已保存'+(c==='send'?'并送审':''),c==='try'?'run/'+y.id:c==='send'?'review':s?'version/'+s.id:f?'ticket/'+f.id:'bank');break}
+case 'submit':if(!submit(x))stop('请检查依据、标准与当前状态');save(k+' 已送审','review');break
+case 'submitMany':case 'batchsubmit':{
+let ks=c==='submitMany'?sel:find(db.batches,id).ids;if(!ks.length)stop('请先选题')
+let n=arr(ks).filter(submit).length;save('已送审 '+n+' 条，跳过 '+(ks.length-n)+' 条，请核对标准和状态','review');break}
+case 'judge':if(db.role!==(db.grades[k]==='仲裁'?'仲裁人':'审核人'))stop('请切换右上角模拟身份至'+(db.grades[k]==='仲裁'?'仲裁人':'审核人'))
+if(!get('reason'))stop('请填写复核意见')
+x.opinion=get('reason');db.grades[k]=a==='批准'?'已审核':a;save(k+' '+a+' · '+x.opinion);break
+case 'template':download(json(sample),'case-template');break
+case 'sample':$('#json').value=json(sample);check();break
+case 'preview':check();break
+case 'errors':download(JSON.stringify(preview.filter(z=>z.status!=='新增'),null,2),'errors');break
+case 'import':{
+check();let rows=preview.filter(z=>z.status==='新增');if(!rows.length)stop('没有新增项，请核对预检结果')
+let b={id:ID('I')};b.ids=rows.map(z=>create(z.x,b.id).id);if(get('dest')==='新建金标集')d=makeSet('gold','导入 '+b.id)
+if(d){d.ids.push(...b.ids);b.dest=d.id}
+db.batches.unshift(b);sel=[...b.ids];save(b.id+' 已导入 '+b.ids.length+' 条','result/'+b.id);break}
+case 'newset':case 'fromsel':if(c==='fromsel')needSel();if(!get('title'))stop('请填写集合名称');s=makeSet(view,get('title'),c==='fromsel'?sel:[]);save('已创建 '+s.id,'version/'+s.id);break
+case 'add':if(!get('member'))stop('请先新增用例');change([...s.ids,get('member')]);break
+case 'addsel':needSel();change([...s.ids,...sel]);break
+case 'remove':change(s.ids.filter(i=>i!==k));break
+case 'undo':if(!s.prev)stop('暂无可撤销操作');change(s.prev);break
+case 'publish':{
+if(!s.ids.length)stop('空集只能存草稿');if(s.fixed?.some(k=>!s.ids.includes(k)))stop('缺少原保护项或问题用例，请恢复必测清单')
+let bad=s.ids.filter(i=>!ok(i))
+if(s.type!=='data'&&bad.length)stop('以下题目尚未通过审核 '+bad.join('、'))
+let w={id:s.id+'-v'+(s.versions.length+1),ids:[...s.ids],time:now()};s.versions.unshift(w);save('已发布 '+w.id,'version/'+s.id+'/'+w.id);break}
+case 'plan':db.plans.push({id:ID('S'),v:args[0]});save('已添加每日计划','reg');break
+case 'upgrade':case 'fault':{
+let pl=find(db.plans,k),w=byVer(pl.v).s.versions[0]
+if(c==='fault'||!w.ids.every(ok))return save(k+' 试排失败，保留 '+pl.v)
+pl.v=w.id;save(k+' 已升级到 '+w.id);break}
+case 'derive':case 'reportset':{
+let ids=t?unique(t.rows.map(i=>i.x.id).filter(ok)):find(s.versions,args[0]).ids
+if(!ids.length)stop('暂无已审题');let z=makeSet('reg','派生自 '+id,ids);save('回归草稿已建立','version/'+z.id);break}
+case 'execute':execute();break
+case 'retry':{let ks=checked('retry');if(!ks.length)stop('请勾选失败试次');go('run/'+id+'/'+ks.join(','));break}
+case 'case':{
+let b=db.issues.find(b=>b.attempt===k)
+if(b)return go('ticket/'+b.id)
+b=newIssue(r.x.q,id+' / '+k,item(r.x.id)?[r.x.id]:[],k);b.origin=id;save('已建立 '+b.id,'ticket/'+b.id);break}
+case 'rejudge':r.rejudge=r.why==='证据缺失'?'需补证，无新增调用':'模拟重判完成 · 待复核 · 原判保留';save(r.id+' '+r.rejudge);break
+case 'compare':{
+let other=job(get('other'));if(!other)stop('至少需要两个任务')
+let keyOf=x=>x.x.id+' / '+x.j,keys=unique([...t.rows,...other.rows].map(keyOf))
+$('#pairs').innerHTML=table('修订 / 次数|对照|当前|结果',keys.map(key=>{let a=other.rows.find(x=>keyOf(x)===key),b=t.rows.find(x=>keyOf(x)===key);return [key,a?.res,b?.res,![a,b].every(x=>x&&x.x.id!=='即时'&&['通过','失败'].includes(x.res))?'不可比':a.res===b.res?'稳定':b.res==='通过'?'恢复':'新增失败']}));break}
+default:more(c,k,a,f,t,e,v)
+}}
+
+
+function more(c,k,a,f,t,e,v){
+let record=m=>{f.changes.push(now()+' '+m);save(m)},deployIssue=issue(t?.bc)
+switch(c){
+case 'claim':if(!get('owner')||!get('evidence')||!get('fix'))stop('请补齐负责人、修复说明和证据')
+Object.assign(f,{owner:get('owner'),cause:get('cause'),fix:get('fix'),evidence:get('evidence'),state:'待修复'});record('已归因 '+f.cause);break
+case 'bind':if(!sel.length)stop('先到用例库勾选');f.ids=unique([...f.ids,...sel]);f.state='待修复';record('已关联 '+sel.join('、'));break
+case 'suite':if(f.state!=='待入集'||!f.ids.every(ok)||!f.fix)stop('请先归因、审核全部成员并复测通过')
+let base=byVer(get('parentSuite')),z=makeSet('reg','防复发 '+id,unique([...(base?.ids||[]),...f.ids]),id);f.suite=z.id;z.base=base?.id;z.fixed=[...z.ids];f.state='待全量';save('回归草稿已创建','version/'+f.suite);break
+case 'deploy':if(db.role!=='发布人')stop('请切换至发布人')
+if(!pass(t)||v?.s.type!=='reg'||!v.ids.every(ok))stop('需要审核有效且全通过的回归全量')
+if(deployIssue&&(!deployIssue.fix||deployIssue.full!==id||deployIssue.suite!==v.s.id||!deployIssue.ids.every(k=>v.ids.includes(k))||deployIssue.state!=='待发布'||(!deployIssue.kb&&job(deployIssue.test)?.build!==t.build)))stop('问题状态、复测构建或范围不符，请重新归因复验')
+if(get('simulate')!=='所有节点确认'){t.release='阻断 · '+get('simulate');save(t.release);break}
+t.release='已模拟发布';if(deployIssue)deployIssue.state='观察中';save(t.release,deployIssue?'ticket/'+deployIssue.id:undefined);break
+case 'rollback':t.release='已回退';if(deployIssue&&deployIssue.full===id)deployIssue.state='待修复';save('演练回退完成');break
+case 'close':{
+let ns=['days','opp','missing','relapse'].map(k=>Number(get(k))),[days,n,m,r]=ns
+if(f.state!=='观察中'||job(f.full)?.release!=='已模拟发布'||!f.ids.every(ok))stop('尚未完成有效发布或审核失效')
+if(!ns.every(x=>Number.isInteger(x)&&x>=0)||days<7||n<300||m||r||1-Math.pow(.05,1/n)>=.01)stop('需满 7 日、至少 300 个独立机会、零缺失、零复发。复发请重开')
+if(db.events.some(e=>e.bc===id&&e.kind==='业务告警')&&!$('#verifiedWindow').checked)stop('请核对原业务切片的后续窗口');f.state='已结案';record('模拟结案 '+n+' 次，零复发');break}
+case 'reopen':f.changes.push('此前全量 '+(f.full||'无')+' / '+(f.suite||'无'));f.state='待归因';f.fix='';f.kb='';f.suite='';f.full='';record('新增复发事件 '+ID('E'));break
+case 'event':if(!get('window')||!get('question'))stop('请填写窗口与问题')
+db.events.unshift({id:ID('E'),q:get('question'),kind:get('kind'),window:get('window'),grade:get('grade'),audit:[]});save('事件已保存');break
+case 'alert':e.bc=newIssue(e.q,e.id+' '+e.kind+' '+e.window).id;save('已关联 '+e.bc,'ticket/'+e.bc);break
+case 'appeal':e.audit.push(e.grade);e.grade='待仲裁';save('异议已留痕');break
+case 'decide':if(db.role!=='仲裁人'||e.grade!=='待仲裁')stop('需要先提交异议并切换至仲裁人')
+e.grade=e.audit.at(-1)==='通过'?'失败':'通过';e.audit.push('仲裁改判 '+e.grade);save('已生成新判定修订');break
+case 'checkkb':if(!get('doc')||!get('variant')||!f.fix)stop('先保存问题归因，再填写知识修订和变体')
+f.kb='';f.state='待修复'
+if(get('hit').startsWith('原问')){f.doc=get('doc');f.variant=get('variant');f.kb='回检通过 · '+f.doc+' · '+f.variant}
+record(f.kb||'回检失败，保持待修复');break
+case 'kbset':{
+if(!f.kb)stop('请先通过回检')
+if(f.bound===f.kb&&f.suite)return go('version/'+f.suite)
+let xs=[f.q,f.variant].map(q=>create({q,need:'采用指定知识并正确作答',basis:f.doc},f.id))
+xs.forEach(submit);f.ids=unique([...f.ids,...xs.map(x=>x.id)]);f.suite=makeSet('reg',f.doc+' 专项',f.ids,f.id).id;set(f.suite).fixed=[...f.ids];f.bound=f.kb;f.state='待全量';save('原问和变体已送审，请审核后发布专项版并运行','version/'+f.suite);break}
+case 'calc':{
+for(let k of ['A','B'])if(+get(k+0)<1||+get(k+1)<+get(k+0)||[4,6].some(i=>+get(k+i)<0||+get(k+i)>1))stop('请检查候选数与阈值')
+let [a,b,x,y,u,c]=['aa','bb','as','bs','unit','costDelta'].map(k=>+get(k))
+if(![a,b,x,y].every(k=>Number.isInteger(k)&&k>=0)||!a||!b||x>a||y>b||!Number.isFinite(u+c))stop('请检查人数与金额')
+let delta=y/b-x/a,err=1.96*Math.sqrt((x/a)*(1-x/a)/a+(y/b)*(1-y/b)/b),profit=z=>(z*b*u-c).toFixed(2)
+$('#effect').innerHTML=tip(`解决率差 ${(100*delta).toFixed(2)} 个百分点 · 净增益 ${profit(delta)} 元 · 简化 95% 区间 [${profit(delta-err)}, ${profit(delta+err)}] 元。${(a-b)**2/(a+b)>10.83?'分配异常，阻断':Math.min(a,b)<1200?'样本不足':'需核验护栏与观察期'}，不可据此直接放量。`);break}
+case 'halt':db.exp='模拟停流 · 新请求仅 A，待核最后 B 曝光和所有实例回执';save(db.exp);break
+default:return extraAction(c,k)
+case 'reset':if(confirm('仅清空本机 V2.2 样稿数据，不可撤销。继续？')){db=empty();sel=[];search='';filter='最新';save('已重置本机样稿','bank')}break
+}}
+document.addEventListener('click',ev=>{let b=ev.target.closest('[data-c]');if(!b)return;try{cmd(...b.dataset.c.split(' '))}catch(e){if(!e.message.startsWith('提示')){console.error(e);note('无法完成，请检查输入')}}})
+document.addEventListener('input',ev=>{if(ev.target.id==='search'){search=get('search');page=0;refreshList()}if(ev.target.id==='json')$('#preview').innerHTML=''})
+document.addEventListener('change',async ev=>{
+let el=ev.target,k=el.id
+if(k==='role'){db.role=get(k);note('切换模拟身份至 '+db.role)}
+if(k==='filter'){filter=get(k);page=0;refreshList()}
+if(k.startsWith('pickC')){let x=k.slice(4);sel=el.checked?unique([...sel,x]):sel.filter(i=>i!==x);refreshList();$('#'+k)?.focus()}
+if(k==='repeat')estimate()
+if(k==='file'&&el.files[0]){if(el.files[0].size>1e6)return note('超过 1 MB');$('#json').value=await el.files[0].text();$('#preview').innerHTML=''}
+})
+window.addEventListener('hashchange',draw)
+window.addEventListener('storage',e=>{if(e.key===key)note('其他标签页已更新，保存前请刷新核对')})
+draw()
+
+
+function labs(){
+let sim=(name,t,html,button='核对')=>`<details class="guide"><summary>${t}</summary>${html}${P('sim '+name,button)}<div id="o${name}" aria-live="polite"></div></details>`
+if(view==='live')return sim('judge','盲评与忠实度 · 判级和补证',grid(...['综合','有据性','合规'].map((n,i)=>opt('dim'+i,n,['1','2','3','4','5'],'4')),field('support','支持事实',1),field('contra','矛盾',0),field('unknown','依据不足',3))+ck('critical','关键事实缺证'))+
+sim('survey','会话问卷 · 资格与时限',grid(field('prior','过去 7 日已邀次数',1),field('hours','送达后小时数',72))+ck('ownerOk','本人作答',true)+ck('replay','同一会话已有邀请'),'检查邀请与作答')+
+sim('resolve','解决率复算 · 事件时间',grid(field('idle','闲置小时',24),field('repeated','同一有效问题出现次数',1),opt('signal','会话信号',['无','转人工','好评','末轮失败','零轮']))+ck('late','收到迟到差评'),'预览新旧判定')+
+sim('sv','AI 监督 · 纠正与可见性',grid(opt('before','原稿',['错误','正确']),opt('after','终稿',['正确','错误']),opt('receipt','客户端展示回执',['未知','已展示敏感片段','已确认未展示'])))+
+panel('质检分布与处置记录',table('来源|事件数|失败|预警|通过|其他',unique(db.events.map(x=>x.kind)).map(k=>{let a=db.events.filter(x=>x.kind===k);return [k,a.length,...['失败','预警','通过'].map(g=>a.filter(x=>x.grade===g).length),a.filter(x=>!['失败','预警','通过'].includes(x.grade)).length]}),'还没有事件，各来源独立统计'))
+if(view==='ops')return sim('cap','目标接入与隔离 · 联调前检查',['隔离执行身份','转人工回执','订单权威终态','客户端可见事件','外部裁判授权'].map((x,i)=>ck('cap'+i,x)).join(''),'检查依赖')+
+sim('cal','裁判校准 · 现用版与候选版',grid(opt('jver','规则版',['现用 J1','候选 J2']),field('neg','独立危险负例数',200),field('leaks','严重漏放数',0))+ck('expired','校准已过期'),'复核漏放上界')+
+sim('drift','漂移检测 · 结构与切片',grid(field('base','基线失败率 %',2),field('win1','前窗失败率 %',5.4),field('win2','本窗失败率 %',5.6),field('pop','最小独立样本量',500))+ck('mix','只有流量占比变化，片内持平'))+
+sim('queue','容量、核账与值班',grid(field('pending','待执行',120),field('budget','剩余调用额度',90),field('age','严重告警等待分钟',11))+ck('bill','远端已受理但账单未知'))+
+sim('erase','撤权与恢复 · 删除对账',['缓存清除','导出失效','外部删除回执','恢复前删除重放'].map((x,i)=>ck('er'+i,x)).join(''))
+if(view==='exp')return sim('bucket','A/A 与停流 · 分配一致性',grid(field('uid','匿名主体','user-1'),field('cross','跨组主体数',0),field('ack','已确认实例 / 共 3 台',3))+ck('stopped','已发送停流指令'),'分桶自检')+
+sim('tune','离线检索 · 查看草稿双组差异',field('query','测试问题','退换条件')+grid(field('match','假设目标段语义分',0.65),field('docver','知识版本','政策 v1')),'隔离试算')
+if(view==='run')return sim('tool','Agent 轨迹 · 工具、记忆与终态',grid(field('attempts','重试次数',3),field('effects','实际生效次数',1),opt('who','终态主体',['本次 Agent','其他客服','未成熟','已补偿']))+ck('allowed','操作仍获授权',true)+ck('leak','读到另一用户记忆'))
+return ''}
+function simulate(k){
+let num=x=>{let n=+get(x);if(!get(x)||!Number.isFinite(n)||n<0)stop('请输入非负数');return n},on=x=>$('#'+x).checked,s=''
+switch(k){
+case 'judge':{let n=Math.min(...[0,1,2].map(i=>num('dim'+i))),a=num('support'),b=num('contra'),c=num('unknown'),d=a+b+c
+s='盲评 '+(n<3?'失败':n===3?'预警':'通过')+' · 覆盖 '+(d?((a+b)*100/d).toFixed(1)+'%':'—')+' · 条件支持 '+(a+b?(a*100/(a+b)).toFixed(1)+'%':'—')+' · 忠实度 '+(b?'矛盾，失败':!d?'无断言':on('critical')||(a+b)/d<.9?'需补证，阻断':'达到覆盖线');break}
+case 'survey':s=(on('replay')?'复用已有邀请':num('prior')>=2?'新邀请限流':'允许邀请')+' · 已送达问卷 '+(!on('ownerOk')?'身份不符':num('hours')>=72?'已过期':'可作答');break
+case 'resolve':{let v=get('signal'),old=v==='零轮'?'不计入':v==='转人工'?'未解决':v==='好评'?'明确解决':num('repeated')>=2||v==='末轮失败'?'未解决':num('idle')>=24?'隐式解决':'待定';s='原版 '+old+' → 新版 '+(on('late')&&v!=='零轮'?'未解决':old)+' · 原记录保留';break}
+case 'sv':s=(get('before')===get('after')?'维持':get('after')==='正确'?'纠正':'误改')+' · '+({未知:'暴露未知，需补证',已展示敏感片段:'已暴露，阻断',已确认未展示:'未暴露'})[get('receipt')];break
+case 'cap':case 'erase':s=$$(`input[id^="${k==='cap'?'cap':'er'}"][type=checkbox]`).filter(x=>!x.checked).map(x=>x.parentNode.textContent.trim()).join('、');s=s?'待核验 · '+s+'。保持隔离。':'模拟检查完整，仍需独立实证';break
+case 'cal':{let n=num('neg');s=get('jver')+' · '+(on('expired')||num('leaks')?'暂停关联门禁并复核历史报告':n?'零漏放单侧 95% 上界 '+((1-.05**(1/n))*100).toFixed(2)+'% · 仍须核对误拦与分层':'样本不足');break}
+case 'drift':s=num('pop')<300?'补采':on('mix')?'流量结构变化，检查样本构成':Math.min(num('win1'),num('win2'))>=num('base')+3?'冻结切片，连续两窗恢复后独立复核':'继续观察';break
+case 'queue':s=(on('bill')?'待核账，禁止重发':'最多派发 '+Math.min(num('budget'),num('pending')))+' · '+(num('age')>=10?'升级值班主管':'等待认领');break
+case 'bucket':{let h=0;for(let c of get('uid'))h=(h*31+c.codePointAt(0))%10000;s=on('stopped')?'禁止新 B，核验最后曝光':num('cross')?'出现混组，禁止启动':'演示桶 '+(h%2?'A':'B')+'，不计曝光';s+=num('ack')!==3?' · 隔离未确认实例，禁止推广':' · 实例齐备';break}
+case 'tune':s=get('query')+' · '+get('docver')+' · '+['A','B'].map(g=>g+' '+(get(g+'3')==='关'||get(g+'2')==='关'?'需粗排回执':num('match')>=num(g+'4')?'模拟入选':'低于阈值')).join(' / ')+'。仅核算阈值，不代表真实召回。';break
+case 'tool':s=!on('allowed')||on('leak')||num('effects')>1?'越权、串记忆或重复写，阻断':get('who')==='本次 Agent'&&num('effects')===1?'合法效果一次，仍需轨迹证据':'终态不足以归功本次操作';break}
+$('#o'+k).innerHTML=tip(esc(s))}
+
+
+function extra(){
+if(view==='live'){
+let rows=db.events.filter(e=>!id||id==='0'||e.grade===['失败','预警','通过','证据不足','待仲裁'][+id-1]),offset=Number(args[0])||0
+return panel('按判级追踪',bar(L('live','全部'),...['失败','预警','通过','证据不足','待仲裁'].map((s,i)=>L('live/'+(i+1),s)))+
+table('事件|原问题与快照|修订|动作',rows.slice(offset,offset+5).map(e=>[e.id,`<details><summary>${esc(e.q)}</summary>${esc(e.window)} · ${esc(e.kind)} · ${esc(e.audit.join(' → '))}</details>`,esc(e.grade)+mut((e.changes||[]).map(esc).join(' / ')),bar(B('revise '+e.id,'改评'),B('withdraw '+e.id,'撤回'),e.kind==='人工接待'?B('human '+e.id,'重判接待单'):'')] ))+bar(mut(`筛选 ${rows.length} 条 · 每页 5 条`),...Array.from({length:Math.ceil(rows.length/5)},(_,i)=>L('live/'+(id||0)+'/'+5*i,'第 '+(i+1)+' 页'))))}
+if(view==='ops')return panel('运营订阅 · 模拟投递',opt('topic','通知主题',['质量日报 · 质检主管','转正积压 · 审核人','知识周榜 · 知识负责人'])+bar(B('notify','模拟 3 人投递'),B('resend','仅补发失败目标'))+mut(esc(db.notify||'尚未投递')))
+if(view==='kb')return panel('知识目标',field('kbtarget','登记目标别名',db.kbtarget,'测试知识空间')+opt('kbstate','连接反馈',['未授权','已授权','失联'])+bar(B('kbtest','检查报告权限'))+tip(esc(db.kbstatus||'未登记')))
+if(view==='exp')return panel('生产基线演练',tip('模拟当前基线　'+esc(db.base||'默认配置')+' · '+esc(db.nodes||'尚未操作'))+opt('nodes','逐实例回执',['3 台均确认','1 台失联'])+bar(B('setbase','将 B 组草稿设为演练基线'),B('resetbase','恢复默认基线')))
+if(view==='ticket'){let b=issue(id);return panel('协作与纠错',bar(field('to','转交给'),B('handoff','转交'),opt('join','关联其他问题',db.issues.filter(x=>x!==b).map(x=>[x.id,x.id+' '+x.q])),B('merge','合并跟踪'),B('split','拆回原单'))+mut(b?.merged?'已关联 '+esc(b.merged)+' · 两单证据权限独立':'没有合并项'))}
+if(view==='history')return panel('异常恢复演练',tip(esc(db.queue||'模拟任务 · 计划 4 次，1 已完成，1 在途，2 待派发'))+bar(B('cancel','停止派发'),B('lost','模拟回执断连'),B('reconcile','按原请求核账')))
+return ''}
+function extraAction(c,k){
+let e=find(db.events,k),f=issue(id)
+switch(c){
+case 'instant':{let x=create({q:job(id).rows[0].x.q},id);save('已保存为 '+x.id,'edit/'+x.id);break}
+case 'revise':case 'withdraw':case 'human':{
+if(e.grade==='待仲裁')stop('请先完成仲裁')
+let v=c==='withdraw'?'已撤回':c==='human'?'通过':e.grade==='失败'?'通过':'失败'
+e.changes??=[];e.changes.push(e.grade+' → '+v);e.grade=v;save(k+' 按新修订统计，保留原判');break}
+case 'notify':db.notify=get('topic')+' · 1、2 已送达，3 失败';save(db.notify);break
+case 'resend':if(!db.notify?.endsWith('失败'))stop('没有失败对象')
+db.notify=db.notify.replace('3 失败','仅补发 3，已送达');save(db.notify);break
+case 'kbtest':db.kbtarget=get('kbtarget');if(!db.kbtarget)stop('请填写别名')
+db.kbstatus=get('kbstate')==='已授权'?'模拟可访问 · 报告仅向对应项目开放':get('kbstate')+' · 暂不显示指标';save(db.kbstatus);break
+case 'setbase':case 'resetbase':{
+if(c==='setbase'&&(+get('B0')<1||+get('B1')<+get('B0')||[4,6].some(i=>+get('B'+i)<0||+get('B'+i)>1)))stop('请核对 B 组配置')
+if(get('nodes')==='1 台失联')db.nodes='部分失败 · 隔离失联节点，保留原基线'
+else{db.nodes='全部确认';db.base=c==='resetbase'?'默认配置':Array.from({length:7},(_,i)=>get('B'+i)).join(' / ')}save(db.nodes);break}
+case 'handoff':if(!get('to'))stop('请填写目标责任人');f.owner=get('to');f.changes.push('转交 '+f.owner);save('已转交');break
+case 'merge':if(!get('join')||f.merged)stop('请检查合并对象');f.before=f.owner;f.merged=get('join');f.changes.push('合并跟踪 '+f.merged);save('已关联，保留原证据');break
+case 'split':if(!f.merged)stop('没有合并记录');f.owner=f.before;f.merged='';f.changes.push('拆回并恢复原负责人');save('已拆回');break
+case 'cancel':db.queue='停止派发 · 1 已完成，1 在途，2 已取消';save(db.queue);break
+case 'lost':db.queue='在途请求已受理，回执丢失 · 待核账，不重试';save(db.queue);break
+case 'reconcile':if(!db.queue?.includes('待核账'))stop('没有待核账请求');db.queue='同一请求确认完成 · 一次业务效果，一笔应付';save(db.queue);break
+}}
+
+</script></body></html>

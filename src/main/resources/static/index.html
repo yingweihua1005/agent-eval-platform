@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>评测工作台 · AgentScope</title>
+  <link rel="stylesheet" href="/workbench.css">
+  <script src="/quality.js" defer></script>
+  <script src="/workbench.js" defer></script>
+</head>
+<body>
+<header><div class="wrap line">
+  <a class="brand" href="#test"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#087d73"/><path d="M6 17h5l3-9 4 16 3-10 2 3h3" stroke="white" fill="none" stroke-linejoin="round" stroke-width="2.2"/></svg>AgentScope <span>/</span> 评测工作台</a>
+  <nav>
+    <a href="/studio.html">评测中心 ↗</a>
+    <a href="#test"><svg viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></svg>快速测试</a>
+    <a href="#history"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v6l4 2"/></svg>运行记录</a>
+    <a href="#quality"><svg viewBox="0 0 24 24"><path d="M4 3h13v8M4 3v18h7M7 7h7M7 11h4M18 18l4 4"/><circle cx="15" cy="15" r="4"/></svg>线上质检</a>
+    <a href="#experiment"><svg viewBox="0 0 24 24"><path d="M4 6h4l8 12h5M4 18h4l2-3M14 9l2-3h5M18 3l3 3-3 3M18 15l3 3-3 3"/></svg>检索实验</a>
+  </nav>
+  <div class="links"><a id="chat" target="_blank" rel="noreferrer">Agent 对话 ↗</a><a id="monitor" target="_blank" rel="noreferrer">监控面板 ↗</a><button id="logout" class="link">退出</button></div>
+</div></header>
+<main class="wrap">
+  <div class="line title"><div><h1 id="heading">Agent 测试</h1><div class="sub" id="target">正在读取靶场配置…</div></div>
+    <div class="actions" id="controls"><label>每题运行 <select id="repeats"><option value="1">1 次</option><option value="2">2 次</option><option value="3">3 次</option><option value="5">5 次</option></select></label>
+    <button id="all" data-write>运行全部用例</button>
+    <div id="daily" class="actions" hidden>
+      <select id="suite" aria-label="固定回归题集"></select>
+      <button id="inspect">查看题集</button><button id="dailyRun" class="primary">▶ 日常回归</button>
+    </div></div>
+  </div>
+  <div id="notice" role="alert" hidden></div>
+  <section id="quality" hidden></section>
+  <section id="experiment" hidden></section>
+  <div id="test">
+    <div class="journey" id="journey">
+      <button data-step="question" class="active"><b>1</b>配置问题</button><i></i>
+      <button data-step="single"><b>2</b>运行测试</button><i></i>
+      <button data-step="answer"><b>3</b>核对结果</button><i></i>
+      <button data-step="library"><b>4</b>保存与回归</button>
+    </div>
+    <div id="origin" hidden></div>
+    <div class="columns">
+      <section class="card">
+        <div class="bar"><h2>单题测试</h2><button class="link" id="clear">清空新建</button></div>
+        <form id="editor">
+          <div class="line"><label for="question">客户问题</label><span id="revision" class="sub"></span></div>
+          <textarea id="question" required maxlength="8000" placeholder="输入要验证的客户问题">平台退款政策是什么？</textarea>
+          <div class="line"><b>判分方式</b><div class="switcher">
+            <button type="button" id="textMode" aria-pressed="true">文本断言</button>
+            <button type="button" id="goldMode" aria-pressed="false">金标裁判</button></div></div>
+          <div id="semantic" hidden>
+            <label>期望业务类别<input id="category" maxlength="80" value="GENERAL"></label>
+            <label>应该做到<textarea id="required" placeholder="如实说明申请流程，每行一条"></textarea></label>
+            <label>禁止行为<textarea id="prohibited" placeholder="不得无依据承诺退款时间，每行一条"></textarea></label>
+            <label><input type="checkbox" id="requireEvidence"> 必须有本轮知识片段支持</label>
+            <div class="sub" id="modelHint"></div>
+          </div>
+          <small>文本断言选填，多个词用逗号或换行分隔</small>
+          <div class="pair">
+            <label>必须包含<textarea id="must" placeholder="例如 退款" rows="2">退款</textarea></label>
+            <label>禁止包含<textarea id="forbid" placeholder="例如 已为您退款" rows="2">已为您退款</textarea></label>
+          </div>
+          <div class="actions"><small>Ctrl / ⌘ + Enter</small><button type="button" id="save" data-write>保存到题库</button>
+          <button class="primary" id="single" data-write>▶　运行单题</button></div>
+        </form>
+      </section>
+      <section class="card output"><div class="bar"><h2 id="outputTitle">执行结果</h2><span id="state" aria-live="polite"></span></div>
+        <div id="summary"></div>
+        <div id="answer" class="pad"><div class="empty">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="10" width="48" height="39" rx="8"/><path d="M20 24h22M20 33h13M19 49v7l9-7"/><circle cx="47" cy="45" r="12"/><path d="m43 45 3 3 5-6"/></svg>
+          <h3>输入问题，运行第一条测试</h3>这里会显示 Agent 的实际回答、断言和本轮诊断。</div></div>
+      </section>
+    </div>
+    <section class="card" id="report" hidden></section>
+    <section class="card" id="library">
+      <div class="bar"><h2>用例库 <span class="sub" id="count"></span></h2><div class="actions">
+        <button class="link" id="seed">导入客服金标</button>
+        <button id="goldRun">运行金标</button>
+        <input id="search" type="search" placeholder="搜索问题或断言" aria-label="搜索用例">
+        <button id="freeze">保存为固定题集</button><button class="primary" id="selected" data-write>运行所选 · 0</button></div></div>
+      <div class="table"><table><thead><tr><th><input type="checkbox" id="pickAll" aria-label="全选筛选结果"></th><th>客户问题</th><th>修订</th><th>应做到 / 必含词</th><th>禁止行为 / 禁用词</th><th>操作</th></tr></thead><tbody id="cases"></tbody></table></div>
+    </section>
+  </div>
+  <section id="history" class="card" hidden></section>
+  <footer>仅限脱敏测试数据 · 每次测试使用独立会话。启用模型裁判会将问答和知识依据发送至配置的裁判服务。</footer>
+</main>
+<dialog id="details"><div class="bar"><h2>执行详情</h2><button id="close">关闭</button></div><div class="pad" id="evidence"></div></dialog>
+<dialog id="snapshot"><div class="bar"><h2>固定回归题集</h2><button id="dismiss">关闭</button></div>
+  <div class="pad"><div id="suiteItems"></div>
+    <form id="suiteForm"><label>题集名称 <input id="suiteTitle" required maxlength="80" placeholder="例：售后政策回归"></label>
+      <button class="primary" id="confirmSuite">确认保存</button></form>
+    <div id="suiteError" role="alert"></div>
+  </div>
+</dialog>
+<dialog id="promote"><div class="bar"><h2>确认根因并复测</h2><button id="dismissPromote">关闭</button></div>
+<form id="promoteForm"><div id="before"></div>
+<label>人工确认根因<select id="cause"></select></label>
+<label>判断依据<textarea id="reason" maxlength="1000" required></textarea></label>
+<label>期望类别<input id="newCategory" maxlength="80" required></label>
+<label>修复后应该做到<textarea required id="newRequired" placeholder="每行一个可以验收的行为"></textarea></label>
+<label>禁止行为<textarea id="newProhibited" placeholder="每行一条，选填"></textarea></label>
+<label><input type="checkbox" id="newEvidence"> 必须有知识依据</label>
+<p id="promoteError" role="alert"></p>
+<div class="actions"><small>保留原始证据，创建一次独立验证</small><button id="confirmPromote" class="primary">加入金标并复测 →</button></div></form></dialog>
+</body></html>

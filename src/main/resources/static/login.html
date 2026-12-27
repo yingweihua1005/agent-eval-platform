@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · Agent 评测工作台</title>
+<link rel="stylesheet" href="/login.css"><script defer src="/login.js"></script></head>
+<body>
+<main>
+<section><div class="brand"><i>✓</i> AgentScope <span>评测工作台</span></div>
+<div class="intro"><small>AGENT EVALUATION</small><h1>从一次提问，<br>到一次可靠的回归。</h1>
+<p>核对回答和知识依据，定位失败原因。<br>把修复过的问题留在下一次回归里。</p></div>
+<div class="trail"><b>01　测试</b><em></em><b>02　复盘</b><em></em><b>03　验证</b></div></section>
+<form id="login"><h2>登录工作台</h2><p>使用本机评测服务的独立账号</p>
+<label>用户名<input id="account" autocomplete="username" required value="evaluator" list="actors"></label>
+<datalist id="actors"><option value="evaluator"><option value="reviewer"></datalist>
+<p>编辑使用 evaluator，独立审核使用 reviewer。</p>
+<label>密码<input id="password" type="password" autofocus autocomplete="current-password" required placeholder="请输入工作台密码"></label>
+<div role="alert" id="error"></div><button id="enter">进入工作台　→</button>
+<aside>仅限本机访问 · 请使用专用测试口令</aside>
+</form>
+</main>
+</body></html>

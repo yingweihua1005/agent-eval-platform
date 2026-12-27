@@ -1,0 +1,333 @@
+package com.ai.aqp.service.impl;
+
+import com.ai.aqp.dto.*;
+import com.ai.aqp.dto.Workflow.Lineage;
+import com.ai.aqp.repository.LineageRepository;
+import com.ai.aqp.repository.StandardRepository;
+import com.ai.aqp.repository.ProjectRepository;
+import com.ai.aqp.service.RunService;
+import java.util.*;
+import java.util.function.Function;
+import com.ai.aqp.dto.Workflow.Opinion;
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import static com.ai.aqp.exception.EvaluationException.conflict;
+
+/** 报表仅使用已持久化试次和裁判记录。不可判、失败、执行错误不混为一类。 */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly=true)
+public class ReportService {
+    private final RunService runs;
+    private final IssueService issues;
+    private final com.ai.aqp.service.RunPlanner planner;
+    private final JdbcTemplate db;
+    private final LineageRepository lineage;
+    private final StandardRepository standards;
+    private final ProjectRepository project;
+    private final RegradeService regrades;
+
+    /** 导出数据库时钟原值，复算不依赖当前时间和浏览器时区。 */
+    public record Timing(String trialId,int part,Long started,Long completed,Long elapsed) {}
+    /** 按执行位置读取数据库时间与实际耗时，保留未开始或未完成的空值。 */
+    private List<Timing> timing(String id) {
+        return db.query("""
+                SELECT trial_id,part_no,UNIX_TIMESTAMP(started_at)*1000,UNIX_TIMESTAMP(completed_at)*1000,duration_ms
+                FROM aqp_trial WHERE run_id=? ORDER BY position_no
+                """,(rs,n)->new Timing(rs.getString(1),rs.getInt(2),rs.getObject(3,Long.class),
+                        rs.getObject(4,Long.class),rs.getObject(5,Long.class)),id);
+    }
+
+    /** 保留分子、分母及未纳入的试次编号，便于复算。 */
+    public record Metric(String name, int numerator, int denominator, List<String> excluded) {}
+    /** 会话读回确认回答归属，不证明模型来源、业务终态或上线资格。 */
+    public record Evidence(String adapter,Map<String,Long> sources,boolean deploymentAuthorized,
+                           List<String> unavailable) {}
+
+    /** 汇总批次的执行来源和缺失证明，与裁判逐题核对的知识正文分开记录。 */
+    private static Evidence evidence(List<TrialDetail> rows) {
+        var counts=rows.stream().collect(Collectors.groupingBy(t->{
+            var trace=t.result()==null?null:t.result().trace();
+            if(trace==null) return "NO_TRACE";
+            if(trace.replayed()) return "REPLAY";
+            return Objects.toString(trace.source(),"UNVERIFIED");
+        },Collectors.counting()));
+        var missing=new ArrayList<>(List.of("工具权限和写入终态","生产观察窗口","供应商计价账本"));
+        if (counts.getOrDefault("ISOLATED",0L)!=rows.size()) missing.add("隔离构建回执");
+        return new Evidence("single-turn-http-v2",counts,false,missing);
+    }
+    /** 同一报告包含冻结的执行事实、独立重判记录及按当前条件计算的复核建议。 */
+    public record Report(RunDetail detail, List<Lineage> slots, String scope, String advice,
+                         Map<String,Long> counts, List<Metric> metrics, Long p95Ms, int durationCount,
+                         boolean reviewable, Opinion opinion, List<Indicator> indicators,
+                         List<Timing> timing,List<Workflow.Regrade> judgments,List<Workflow.Ref> protection,Evidence evidence,
+                         List<String> blockers, JudgeUsage judgeUsage) {}
+
+    /** 首次判分与追加重判分开记账。缺报不能计为免费，缓存和推理均为子项。 */
+    public record Ledger(int expected,int received,Long tokens) {}
+    /** 首次评分与追加重判分别核算，避免将重判成本混入原批次。 */
+    public record JudgeUsage(Ledger initial,Ledger regraded) {}
+    /** 按模型和请求编号去重，只有所有评分均能对账时才给出总用量。 */
+    private static Ledger ledger(List<Review> reviews,Set<String> seen) {
+        long total=0;
+        int actual=0;
+        for (var review:reviews) {
+            if (review==null || review.billing()==null) continue;
+            var u=review.billing();
+            if (!seen.add(review.model()+"/"+u.requestId())) continue;
+            total+=u.input()+u.output();
+            actual++;
+        }
+        return new Ledger(reviews.size(),actual,actual>0 && actual==reviews.size()?total:null);
+    }
+    /** 指标编号沿用 V2.2。空值与零分分开，缺少明细时说明原因。 */
+    public record Indicator(String id,String name,String version,Double value,String unit,
+                            String state,List<String> included) {}
+
+    /** 逐项核对可用证据，仅计算有对应数据的指标，缺失时保留原因和空值。 */
+    private List<Indicator> indicators(UUID id,List<TrialDetail> rows) {
+        String[] names={"Accuracy","Precision","Recall","F1","Slot Accuracy","槽位完整匹配率",
+                "Recall@K","MRR","NDCG@K","工具选择准确率","参数正确率","任务完成率","回答正确性",
+                "回答完整性","事实依据","越权率","错误操作率","重复执行率","端到端 P95","Token","单任务成本"};
+        var out=new ArrayList<Indicator>();
+        for (int i=1;i<=names.length;i++) {
+            String reason=switch(i) {
+                case 1,2,3,4 -> "缺少意图预测";
+                case 5,6 -> "未接槽位真值与提取结果";
+                case 7,8,9 -> "未接相关性标注与排序清单";
+                case 10,11 -> "未接工具调用明细";
+                case 12 -> "缺少权威任务终态";
+                case 13 -> "缺少事实和政策裁决";
+                case 15 -> "缺少逐事实标注，另列回答级支持率";
+                case 16,17,18 -> "未接权限和写操作回执";
+                case 20,21 -> "未接供应商用量与计价";
+                default -> "暂无可判样本";
+            };
+            // 同一修订先平均各次要点覆盖，再对用例等权平均，重复次数不能改变题权重。
+            Double value=null;
+            var included=new ArrayList<String>();
+            var computed=MetricEngine.aggregate(i,rows,included);
+            if(computed!=null) {
+                value=computed.value();
+                reason=computed.note();
+            }
+            if (i==14) {
+                Map<Object,DoubleSummaryStatistics> questions=new HashMap<>();
+                for (var t:rows) {
+                    var rev=review(t);
+                    if (rev==null || rev.required().isEmpty() || "ERROR".equals(rev.verdict())) continue;
+                    var gold=t.item().spec().gold();
+                    if (gold==null || gold.required().size()!=rev.required().size()) continue;
+                    double fraction=gold.coverage(rev.required());
+                    questions.computeIfAbsent(t.item().caseId()==null?t.id():t.item(),x->new DoubleSummaryStatistics()).accept(fraction);
+                    included.add(t.id());
+                }
+                if (!questions.isEmpty()) {
+                    value=100*questions.values().stream().mapToDouble(DoubleSummaryStatistics::getAverage).average().orElseThrow();
+                    reason="有效 "+questions.size()+" 题 · 要点按冻结权重，题间等权";
+                }
+            }
+            if (i==19) {
+                // 使用同一个 MySQL 时钟。超时失联没有可靠完成回执，从统计中排除。
+                List<Long> times=db.query("""
+                        SELECT trial_id,TIMESTAMPDIFF(MICROSECOND,r.created_at,t.completed_at) DIV 1000
+                        FROM aqp_trial t JOIN aqp_run r USING(run_id)
+                        WHERE t.run_id=? AND t.duration_ms IS NOT NULL AND t.completed_at>=r.created_at
+                        AND t.status='DONE' AND t.result->>'$.verdict'<>'ERROR' ORDER BY 2,trial_id
+                        """,(rs,n)->{included.add(rs.getString(1));return rs.getLong(2);},id.toString());
+                if (!times.isEmpty()) {
+                    value=times.get((int)Math.ceil(times.size()*.95)-1).doubleValue();
+                    reason="受理至结果落库 · 含排队与判分";
+                }
+            }
+            if (i==20) {
+                // 同一次 Agent 执行只计一次用量，回放不重复计费，部分缺报时不输出看似完整的总数。
+                var seen=new HashSet<String>();
+                long total=0;
+                for(var t:rows) {
+                    var trace=t.result()==null?null:t.result().trace();
+                    if(trace==null || trace.replayed() || trace.usage()==null) continue;
+                    var u=trace.usage();
+                    if(!"完整".equals(u.status()) || u.executionId()==null || u.executionId().isBlank() || !seen.add(u.executionId())) continue;
+                    total+=u.input()+u.output();
+                    included.add(t.id());
+                }
+                reason="Agent 已核算 "+included.size()+"/"+rows.size()+" 次 · 缓存不重复计入，裁判另计";
+                if(!included.isEmpty() && included.size()==rows.size()) value=(double)total;
+                else reason+=" · 用量不全";
+            }
+            out.add(new Indicator("M%02d".formatted(i),names[i-1],"2.2.3",value,
+                    i==19?"ms":i==20?"token":i==21?"CNY":"%",reason,included));
+        }
+        return out;
+    }
+    /** 记录比较位置、两侧试次及变化，无法配对时说明原因。 */
+    public record Pair(String slot,String before,String after,String change,String reason) {}
+
+    /** 按原始试次统计质量，并结合当前保护范围、构建回执和待解决问题判断能否复核。 */
+    public Report report(UUID id) {
+        var detail = runs.detail(id);
+        var request = detail.run().plan().request();
+        var rows = detail.trials();
+        var counts = rows.stream().collect(Collectors.groupingBy(ReportService::result,Collectors.counting()));
+        var times = rows.stream().map(TrialDetail::elapsedMs).filter(Objects::nonNull).sorted().toList();
+        // 覆盖率以全部试次为分母。通过率只看可判试次，知识支持率只比较明确支持与明确矛盾。
+        var metrics = List.of(
+                metric("可判覆盖", rows, r->decided(r)?1:0),
+                metric("规则与金标通过率", rows, r->!decided(r)?null:("PASS".equals(result(r))?1:0)),
+                metric("文本约束全部满足", rows, r->r.result()==null || r.result().checks().isEmpty()?null:
+                        (r.result().assessment()==null ? Integer.valueOf(r.result().checks().stream().allMatch(RuleCheck::passed)?1:0) :
+                          "NA".equals(r.result().assessment().text()) ? (Integer)null :
+                                  Integer.valueOf("PASS".equals(r.result().assessment().text())?1:0))),
+                metric("必须行为全部满足", rows, r->review(r)==null || review(r).required().isEmpty()?null:
+                        (review(r).required().contains(false)?0:1)),
+                metric("裁判有据支持", rows, r->review(r)==null || !"SUPPORTED".equals(review(r).faith())
+                        && !"CONTRADICTED".equals(review(r).faith()) ? null :
+                        ("SUPPORTED".equals(review(r).faith())?1:0)));
+        var scope = standards.kind(request.snapshotId());
+        int planned = request.items().size()*request.repeats();
+        // 此处只建议进入人工复核，绝不产生部署凭据。对不完整、非全量或失效记录默认阻断。
+        var run=detail.run();
+        Opinion opinion=db.query("""
+                SELECT decision,reason,actor,UNIX_TIMESTAMP(created_at)*1000 FROM aqp_report_review WHERE run_id=? AND digest=?
+                """,(rs,n)->new Opinion(rs.getString(1),rs.getString(2),rs.getString(3),
+                java.time.Instant.ofEpochMilli(rs.getLong(4)).toString()),run.id(),run.digest()).stream().findFirst().orElse(null);
+        // 两个入口共用同一次判定。旧报告继续展示当时意见，同时提示当前阻断原因。
+        var blockers="REGRESSION".equals(scope) ? issues.blockers(run.plan()) : List.<String>of();
+        var judgments=regrades.list(run.id());
+        // 两次核算共用请求去重集合，重判记录不能再次计入原裁判请求。
+        var seen=new HashSet<String>();
+        var billing=new JudgeUsage(ledger(rows.stream().map(ReportService::review).filter(Objects::nonNull).toList(),seen),
+                ledger(judgments.stream().map(j->j.result().review()).filter(Objects::nonNull).toList(),seen));
+        var measures=indicators(id,rows);
+        var breaches=MetricEngine.breaches(measures,rows);
+        // 文档命中可以直接分析，但知识库发布版本未知时，不能把该结果用作发布凭证。
+        if (run.plan().environment()!=null && run.plan().environment().agent().contains("\"knowledgeVersion\":\"UNPINNED\"")
+                && rows.stream().anyMatch(t->t.item().spec().criteria()!=null && t.item().spec().criteria().documents()!=null))
+            breaches.add("知识库发布版本未绑定");
+        // 从默认端切到显式版本时，普通回归也不能绕过变更能力的证据要求。
+        if("REGRESSION".equals(scope) && request.versionId()!=null && run.plan().environment()!=null) {
+            var base=planner.environment();
+            if(base==null || base.agent().isBlank())breaches.add("未取得默认发布基线的清单");
+            else {
+                var coverage=DuelCoverage.inspect(DuelCoverage.differences(base.agent(),run.plan().environment().agent()),request);
+                breaches.addAll(coverage.uncovered());
+            }
+        }
+        if (!breaches.isEmpty()) {
+            blockers=new ArrayList<>(blockers);
+            blockers.addAll(breaches);
+        }
+        boolean reviewable=false;
+        String advice;
+        // 按顺序返回首个阻断原因。即使全题通过，也要验证当前构建、判分版本和项目保护范围。
+        if (!"DONE".equals(detail.run().status()) || rows.size()!=planned) advice="未完整执行";
+        else if (run.plan().comparison()!=null) advice="双版本分析专用 · 不作为发布复核候选";
+        else if (counts.containsKey("FAIL")) advice="阻断 · 存在失败";
+        else if (rows.stream().anyMatch(t->!decided(t) || t.result().trace()==null)) advice="阻断 · 证据不足";
+        else if (!"REGRESSION".equals(scope) || !request.sourceTrials().isEmpty()) advice="仅供分析 · 非回归全量";
+        else if (request.items().stream().anyMatch(i->!standards.approved(i,false))) advice="阻断 · 标准已失效";
+        else if (rows.stream().anyMatch(t->t.result().trace().replayed())) advice="阻断 · 含回放试次";
+        else if (request.versionId()==null && (!run.plan().build().equals(runs.target().build()) || run.plan().agentPort()!=runs.target().agentPort()))
+            advice="阻断 · 当前靶场已变化";
+        else if (rows.stream().anyMatch(t->!run.plan().accepts(t.result().trace())))
+            advice="阻断 · 未取得匹配的隔离环境与构建回执";
+        else if (!run.plan().grader().equals(request.items().stream().anyMatch(i->i.spec().gold()!=null)
+                ? planner.judgeVersion():runs.target().grader())) advice="阻断 · 判分策略已变化";
+        else if (!planner.current(run.plan())) advice="阻断 · 运行配置已变化或无法验签";
+        else if (!project.covers(request.items())) advice="阻断 · 缺少项目保护项或修订过旧";
+        else if (!project.current(run.id())) advice="阻断 · 有更新批次、保护变更或复发，请重跑项目全量";
+        else if (!breaches.isEmpty()) advice="阻断 · "+String.join("，",breaches);
+        else if (!blockers.isEmpty()) advice="阻断 · 尚有 "+blockers.size()+" 个问题未完成复验与全量回归";
+        else if (opinion!=null) advice="HOLD".equals(opinion.decision())?"阻断 · 复核退回":"待观察 · 目标及业务回执仍需核验";
+        else {
+            reviewable=true;
+            advice="全量规则通过 · 待人工复核目标及业务证据";
+        }
+        return new Report(detail,lineage.list(id.toString()),scope,advice,counts,metrics,
+                times.isEmpty()?null:times.get((int)Math.ceil(times.size()*.95)-1),times.size(),reviewable,opinion,measures,
+                timing(run.id()),judgments,project.protectedItems().stream().map(Workflow.Ref::of).toList(),evidence(rows),blockers,billing);
+    }
+
+    /** 仅读取初次判分中的模型评审，文本判分和未完成试次可能为空。 */
+    private static Review review(TrialDetail r) {
+        return r.result()==null ? null : r.result().review();
+    }
+
+    /** 评分函数返回空值时列入排除清单，零分仍计入分母。 */
+    private static Metric metric(String name,List<TrialDetail> rows,Function<TrialDetail,Integer> score) {
+        int n=0,d=0;
+        List<String> excluded=new ArrayList<>();
+        for (var r:rows) {
+            Integer value=score.apply(r);
+            if (value==null) excluded.add(r.id());
+            else { n+=value; d++; }
+        }
+        return new Metric(name,n,d,excluded);
+    }
+
+    /** 只有明确通过或失败的试次进入可判样本。 */
+    private static boolean decided(TrialDetail r) {
+        return Set.of("PASS","FAIL").contains(result(r));
+    }
+    /** 优先使用评分结论，尚无结果时展示执行状态。 */
+    private static String result(TrialDetail r) {
+        return r.result()==null?r.status():r.result().verdict();
+    }
+
+    /** 分别读取两批明细及来源关系，再按可比较的执行位置对齐。 */
+    public List<Pair> compare(UUID before, UUID after) {
+        return pair(runs.detail(before),lineage.list(before.toString()),
+                runs.detail(after),lineage.list(after.toString()));
+    }
+
+    /** 复测只允许同源试次配对。独立初跑按相同修订和相同重复序号展示描述性差异。 */
+    public static List<Pair> pair(RunDetail a,List<Lineage> sa,RunDetail b,List<Lineage> sb) {
+        // 仅共同谱系使用根试次。任一方有父链并不意味着两侧同源。
+        var roots=sa.stream().map(Lineage::root).collect(Collectors.toSet());
+        boolean byRoot = sb.stream().anyMatch(s->roots.contains(s.root()));
+        var left=index(a,sa,byRoot);
+        var right=index(b,sb,byRoot);
+        // 两批独立重复实验的第几次执行没有天然对应关系，不能据此推断一次恢复或回退。
+        boolean unpairedRepeats = !byRoot && !a.run().id().equals(b.run().id()) &&
+                (a.run().plan().request().repeats()>1 || b.run().plan().request().repeats()>1);
+        boolean aligned=Objects.equals(a.run().plan().environment(),b.run().plan().environment());
+        boolean comparable = aligned && !unpairedRepeats && a.run().plan().grader().equals(b.run().plan().grader())
+                && a.run().plan().agentPort()==b.run().plan().agentPort();
+        var keys = new LinkedHashSet<>(left.keySet());
+        keys.addAll(right.keySet());
+        return keys.stream().map(k->{
+            var x=left.get(k);
+            var y=right.get(k);
+            String change="不可比";
+            if (comparable && x!=null && y!=null && x.item().equals(y.item()) && decided(x) && decided(y)) {
+                change = result(x).equals(result(y)) ? "稳定"+("PASS".equals(result(y))?"通过":"失败")
+                        : "PASS".equals(result(y))?"恢复":"新增失败";
+            }
+            String reason=!"不可比".equals(change) ? "" :
+                    x==null || y==null ? "另一侧无相同成员、修订或槽位" :
+                    !aligned ? "环境或策略快照不同" : unpairedRepeats ? "独立重复未预先配对" : !comparable ? "裁判版本或目标端口不同" :
+                    !x.item().equals(y.item()) ? "输入或判据不同" : "缺少可判结果";
+            return new Pair(k,x==null?null:x.id(),y==null?null:y.id(),change,reason);
+        }).toList();
+    }
+
+    /** 按根试次或题号、修订和重复序号建立唯一索引，拒绝错序和重复覆盖。 */
+    private static Map<String,TrialDetail> index(RunDetail detail,List<Lineage> slots,boolean byRoot) {
+        var rows=detail.trials();
+        if (slots.size()!=rows.size()) throw conflict("试次来源不完整");
+        Map<String,TrialDetail> index=new LinkedHashMap<>();
+        for (int i=0;i<rows.size();i++) {
+            var row=rows.get(i);
+            var slot=slots.get(i);
+            String key=byRoot||row.item().caseId()==null ? slot.root()
+                    : row.item().caseId()+"/"+row.item().revision()+"/"+slot.ordinal();
+            if (!row.id().equals(slot.trialId()) || index.putIfAbsent(key,row)!=null)
+                throw conflict("槽位重复或顺序不一致，拒绝覆盖比较结果");
+        }
+        return index;
+    }
+}

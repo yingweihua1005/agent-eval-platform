@@ -1,0 +1,111 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设计实现方案 · Agent 评测工作台 · 评审稿 1.0</title><style>*{box-sizing:border-box}html{scroll-padding-top:90px}body{margin:0;background:#f4f6f8;color:#182f42;font:16px/1.85 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}a{color:#006d66;text-underline-offset:4px;text-decoration-thickness:1px}a:hover{text-decoration:underline}a:focus-visible{outline:3px solid #e68731}header{background:#122b40;color:white;position:sticky;top:0;z-index:3}.wide{width:min(1340px,94%);margin:auto}.head{display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;gap:12px;align-items:center;font-weight:600}.logo{width:32px;height:32px;display:grid;place-items:center;border:1px solid #8de6d8;border-radius:8px;color:#8de6d8}nav{display:flex}nav a{color:#ccdae5;padding:17px 21px;border-bottom:3px solid transparent;text-decoration:none;font-size:15px}nav a[aria-current]{background:#214259;border-color:#69d9c5;color:white}.flag{font-size:13px;color:#ffe1a6}.layout{display:grid;grid-template-columns:206px minmax(0,1fr);gap:28px;margin-top:32px}aside{position:sticky;top:96px;align-self:start;max-height:calc(100vh - 115px);overflow:auto}aside strong,.over{color:#00736b;font-size:12px;letter-spacing:1.5px;font-weight:700}aside a{display:flex;gap:10px;color:#3b5264;padding:7px 0;font-size:14px;text-decoration:none;line-height:1.65}aside i{font:12px/2 ui-monospace,monospace;color:#778b99}aside p{font-size:13px;color:#637786;border-top:1px solid #d6e0e6;padding-top:16px}main{min-width:0}article,section{background:white;border:1px solid #dce4e9;padding:30px 36px;border-radius:14px;margin-bottom:20px}article{position:relative;overflow:hidden;border-top:4px solid #078075}h1,h2,h3,h4,p{margin:0 0 12px}h1{font-size:clamp(26px,3.1vw,39px);line-height:1.3;letter-spacing:1px;margin:12px 0}article p{color:#3f5869;max-width:870px;font-size:17px}h2{font-size:23px;line-height:1.45;display:flex;align-items:baseline;gap:12px;margin-bottom:17px}h2 span{font:600 15px ui-monospace,monospace;color:#078075}h3{font-size:17px;margin:21px 0 8px}p:last-child{margin-bottom:0}.foot,small{color:#607381;font-size:13px}code{font: .91em/1.5 ui-monospace,monospace;background:#f1f4f6;color:#324c68;border-radius:4px;padding:2px 4px;overflow-wrap:anywhere}.tag{display:inline-block;font-size:12px;line-height:1.55;padding:3px 9px;border-radius:6px;font-weight:600;color:#185684;background:#e9f2fa;white-space:nowrap}.warm{background:#fff1d9;color:#884600}.green{background:#e1f4ef;color:#076457}.gray{background:#ecf0f4;color:#4d6373}.meta{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:20px 0 0}.call{background:#edf8f5;padding:16px 20px;border-left:4px solid #178e7c;border-radius:0 8px 8px 0;margin:17px 0 0;font-size:15px}.caution{background:#fff6e6;border-color:#c98025}.call b{display:block;margin-bottom:2px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:17px 0}.grid>div{padding:17px 19px;background:#f3f6f8;border-radius:9px;font-size:15px}.grid b{display:block;margin-bottom:4px;color:#00695f;font-size:16px}.flow{display:flex;gap:7px;align-items:stretch;margin:17px 0;flex-wrap:wrap}.flow div{flex:1;min-width:108px;background:#edf5f6;border-radius:8px;padding:12px 13px;font-size:14px}.flow span{display:block;color:#08756a;font:600 12px/1.8 ui-monospace,monospace}.flow b{display:block}.tbl{overflow:auto;margin:14px 0 6px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.7;text-align:left}th,td{padding:12px 13px;border-bottom:1px solid #dce6eb;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f4;color:#415e71;white-space:nowrap;font-size:13px}td:first-child{color:#193d53;font-weight:600;min-width:95px}tbody tr:nth-child(even){background:#fafcfd}tr:target,section:target h2 span{background:#fff1cc}td a{font-weight:600}td small{display:block;margin-top:5px}td:nth-child(2){min-width:110px}.inventory td:first-child{min-width:135px;width:19%}.inventory td:nth-child(2){width:15%;min-width:116px}.inventory td:nth-child(3){width:25%}.inventory td:nth-child(4){width:41%}ul,ol{padding-left:1.5em;margin:9px 0}li{margin:6px 0}footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0 46px;font-size:14px}.tiles{display:flex;gap:25px;flex-wrap:wrap;margin:22px 0 0;border-top:1px solid #dce4e9;padding-top:15px}.tiles b{font-size:24px;color:#0e6560;margin-right:7px}.tiles div{color:#476071;font-size:14px}.wire{border:1px solid #d2dfe5;border-radius:9px;overflow:hidden;background:#f3f6f9;padding:15px;margin:15px 0}.wire>.bar{padding:10px 18px;color:white;background:#213d52;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:14px}.wire .grid{margin:12px 0}.wire .grid div{background:white}.field{display:block;border:1px solid #d2dfe5;padding:9px;margin:8px 0;border-radius:5px;color:#476071}.act{display:inline-block;background:#08776c;color:white;border-radius:6px;padding:5px 15px;font-size:14px}.wire .foot{display:block;padding:3px 6px}.mini{font-size:13px;font-weight:500}.break{overflow-wrap:anywhere}
+@media(max-width:1000px){.layout{display:block;margin-top:18px}aside{position:static;max-height:none;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:5px 15px}aside a{padding:1px}aside strong,aside p,.flag{display:none}article,section{padding:23px}.head{gap:8px}nav a{padding:14px 10px}}@media(max-width:680px){header{position:static}.head{display:block;padding-top:14px}nav{margin-top:9px}nav a{flex:1;padding:8px 3px;text-align:center;font-size:14px}article,section{padding:18px 16px}body,article p{font-size:15px}.grid{grid-template-columns:1fr}h2{font-size:20px}.tbl table{min-width:590px}.inventory table{min-width:750px}.tiles{gap:10px}html{scroll-padding-top:15px}.flow div{min-width:40%}}@media print{@page{size:A4 landscape;margin:13mm}body{background:white;color:#111;font-size:11pt}.wide{width:100%}.layout{display:block;margin:0}header,aside,footer{display:none}article,section{border:none;padding:5px;margin:0 0 15px}h2,h3,th{break-after:avoid}tr,.grid>div,.call,.wire{break-inside:avoid}.tbl{overflow:visible}.tbl table{min-width:0;font-size:9pt}th,td{padding:6px}a{color:inherit;text-decoration:none}*{print-color-adjust:exact}}</style></head><body id="top"><header><div class="wide head"><div class="brand"><span class="logo">A</span>Agent 评测工作台</div><nav><a href="01-requirements.html" >需求文档</a><a href="02-technical-design.html" aria-current="page">设计实现方案</a><a href="03-feature-list.html" >功能清单</a><a href="04-independent-review.html">独立审查</a></nav><div class="flag">评审稿 1.0　/　待确认</div></div></header><div class="wide layout"><aside><strong>本页目录</strong><a href="#decision"><i>01</i>设计结论与依据</a><a href="#flow"><i>02</i>边界与页面状态</a><a href="#model"><i>03</i>金标、题库和数据</a><a href="#execution"><i>04</i>执行、判分与报告</a><a href="#online"><i>05</i>抽样、盲评与证据</a><a href="#retest"><i>06</i>问题转正与再验证</a><a href="#experiment"><i>07</i>实验设计与指标</a><a href="#interfaces"><i>08</i>接口与可追溯性</a><a href="#release"><i>09</i>实施顺序与商用验收</a><p>适用工程<br>agent-learning<br>aqp-control<br><br>业务参考<br>customer-service-agent<br><br>仅供评审，未批准开发</p></aside><main><article><div class="over">文档 02　/　设计实现方案</div><h1>独立评测服务如何验证真实 Agent</h1><p>建议保留同一仓库中的两个 Spring Boot 工程。评测服务管理标准、执行计划和证据。原 Agent 负责真实编排、检索、工具和会话。双方通过受控接口协作，各自持有自己的数据。</p><div class="meta"><span class="tag warm">待确认</span><span class="tag green">业务优先</span><span class="tag gray">同仓独立工程</span><small>本稿不授权编码、上线或分流</small></div><div class="call caution"><b>独立审查 · 待修订</b>存量金标范围、判分和实验口径需按源码复核。 <a href="04-independent-review.html#assets">查看存量对账与判断依据 →</a></div></article>
+<section id="decision"><h2><span>01</span>设计结论与依据</h2><p>以“测试是否容易发起、结果能否重现、问题能否跟踪、评测故障是否影响正常对话”四条标准取舍。首批优先缩短发起与核对路径，在线分流延后到离线回归可信之后。</p>
+<div class="tbl "><table><thead>
+<tr><th>取舍</th><th>建议</th><th>原因与代价</th></tr></thead><tbody>
+<tr><td>工程边界</td><td>同仓独立构建，两个服务各有数据源和迁移目录</td><td>可沿用 Java 21 与既有开发规范，独立控制模型预算与队列。代价是要维护接口版本、凭据和超时处理。</td></tr>
+<tr><td>业务复用</td><td>迁移客服题目、行为标准、质检语义与实验口径</td><td>避免把原项目的会话、单号和工单模型强行引入。需要逐条确认业务标签映射。</td></tr>
+<tr><td>测试页面</td><td>单题配置与结果左右对照，题库和逐题报告在同一工作页</td><td>高频操作少跳转。长回答、规则和诊断需要分层展开，窄屏改为上下布局。</td></tr>
+<tr><td>判分方法</td><td>可确定的规则先检查，再做语义判分及证据核对</td><td>规则可重现，裁判可解释。需要明确处理错误、证据不足和人工异议。</td></tr>
+<tr><td>反馈与归因</td><td>盲评、用户反馈、人工确认分别保存</td><td>避免以低分倒推模型必错。需要额外处理迟到反馈和分歧审核。</td></tr>
+<tr><td>实验边界</td><td>控制台只发布白名单参数，Agent 决定是否接收</td><td>避免改变租户、凭据和目标地址。跨实例要验证策略版本、租约和回退。</td></tr></tbody></table></div>
+<div class="call caution"><b>草案必须先复核</b>暂停前已有本机实现。以下明确标注“基线”“本地草案”“建议新增”。本地草案不代表完成生产适配、通过评审或建议照单保留。</div></section>
+<section id="flow"><h2><span>02</span>边界与页面状态</h2><p class="foot"><a href="01-requirements.html#start">对应需求</a>　 /　 <a href="03-feature-list.html#A">逐项验收 · A 组 →</a></p><div class="flow"><div><span>01</span><b>浏览器</b>编辑与查看</div><div><span>02</span><b>aqp-control</b>校验与调度</div><div><span>03</span><b>agent-learning</b>执行与诊断</div><div><span>04</span><b>评测服务</b>核对与判分</div><div><span>05</span><b>原问题</b>对比与追溯</div></div>
+<div class="tbl "><table><thead>
+<tr><th>位置</th><th>建议职责与文件</th><th>边界</th></tr></thead><tbody>
+<tr><td>页面</td><td><code>aqp-control/src/main/resources/static/</code> 下的 <code>index.html</code>、<code>workbench.js</code>，本地草案增加 <code>quality.js</code>、登录页和样式</td><td>页面提交不可变的当前输入。实际状态、分数、权限及生效版本始终来自服务端。</td></tr>
+<tr><td>评测接口</td><td><code>aqp-control/src/main/java/com/ai/aqp/controller/</code> 下的 AssetController、RunController、草案 QualityController</td><td>负责请求校验和返回结构。业务规则在 service，持久化由 repository 和 mapper 负责。</td></tr>
+<tr><td>执行与裁判</td><td><code>service/impl/</code>、<code>runner/</code>、<code>client/</code>、<code>grader/</code></td><td>提交事务只创建任务。调用 Agent 和裁判时不长持数据库行锁。</td></tr>
+<tr><td>Agent 接入</td><td><code>src/main/java/com/ai/agentlearning/</code> 下的 controller、service/impl、evaluation、knowledge 和 memory</td><td>原服务执行对话并提供可授权的诊断与知识证据。评测服务禁止直写业务库。</td></tr>
+<tr><td>旧客服工程</td><td><code>customer-service-agent</code> 的静态资源、金标与相关服务</td><td>业务参考与兼容核对来源。运行时不依赖其应用进程或直接复用其数据库。</td></tr></tbody></table></div>
+<h3>交互状态</h3><div class="tbl "><table><thead>
+<tr><th>状态</th><th>可用动作</th><th>防误操作</th></tr></thead><tbody>
+<tr><td>新题或有修改</td><td>运行临时题、保存修订、恢复上次内容</td><td>表单有修改时显示草稿标记。切换问题先保留或确认放弃。禁止用旧版本编号提交新内容。</td></tr>
+<tr><td>预检和提交中</td><td>查看构建、范围、次数，必要时确认</td><td>锁定提交按钮，相同意图复用请求键。未确认提交结果时先查记录。</td></tr>
+<tr><td>执行中</td><td>看进度、已返回项、取消、离开后恢复</td><td>按批次编号恢复，旧轮询返回不得覆盖当前问题。刷新不触发重复提交。</td></tr>
+<tr><td>执行结束</td><td>看判定、原轮次、保存或转金标</td><td>临时题通过时优先提示存题。失败时优先定位和复测。执行错误优先核实链路。</td></tr>
+<tr><td>会话过期或服务中断</td><td>恢复身份、重新读取原批次</td><td>禁止持久化明文口令或把问题全文放进 URL。恢复时不能自动重发执行。</td></tr></tbody></table></div></section>
+<section id="model"><h2><span>03</span>金标、题库和数据</h2><p class="foot"><a href="01-requirements.html#gold">对应需求</a>　 /　 <a href="03-feature-list.html#B">逐项验收 · B 组 →</a></p><h3>兼容策略</h3><p>本仓库已有文本断言用例和固定题集。建议用可选金标结构扩展，缺失字段按旧语义读写。旧摘要、修订、幂等键、快照和已完成报告不能重算。业务标准与执行时产生的证据分开保存。</p>
+<div class="tbl "><table><thead>
+<tr><th>实体与现状</th><th>核心数据</th><th>不变量和建议</th></tr></thead><tbody>
+<tr><td>用例修订 · 基线</td><td><code>aqp_case_revision</code>，用例编号、修订、问题、必含词、禁用词</td><td>只追加。引用时校验修订与内容一致，旧修订始终可定位。</td></tr>
+<tr><td>金标 · 本地草案</td><td><code>CaseSpec.gold</code> 含类别、应满足行为、禁止行为、是否强制证据</td><td>每类最多 16 条、每条最多 500 字为草案限制。正式版还需风险级别、审核状态、来源和标准版本。</td></tr>
+<tr><td>固定题集 · 基线</td><td><code>SuiteSnapshot</code> 锁定按顺序排列的修订</td><td>新增题目产生新题集版本。运行时核对题目、内容、次序和引用，禁止替换为最新修订。</td></tr>
+<tr><td>批次与执行 · 基线</td><td><code>aqp_run</code>、<code>aqp_trial</code>，父批次、计划摘要、执行编号、状态、答复和诊断引用</td><td>每次执行单独记录。建议补足被测模型、提示词、知识版本、检索参数、裁判提示词与阈值快照。</td></tr>
+<tr><td>质检样本与策略 · 本地草案</td><td><code>aqp_policy</code>、<code>aqp_sample</code> 记录版本、组别、轮次、采样、反馈和评分</td><td>单一靶场可用。跨环境前必须加项目、环境、构建、实验编号和明确的账号授权边界。</td></tr>
+<tr><td>问题与验证 · 本地草案</td><td><code>aqp_promotion</code> 保存来源与人工结论，<code>aqp_verification</code> 关联后续验证</td><td>追加验证，原答复保留。正式版需支持暂不复测、复核争议、反复出现和多对一合并。</td></tr></tbody></table></div>
+<h3>迁移顺序</h3><ol><li>读取旧客服工程的两套 JSON，在隔离副本生成条目清单。记录原编号、分类、期望与来源版本，先出差异表。</li><li>15 条语义金标分别映射期望类别、必做项和禁止项。40 条确定性输入核对订单号、列表、澄清和原分类。单号未误触发不能证明转人工或工单已实现。</li><li>对同版本重复导入保持幂等。新来源版本走差异预览，保留人工修订。候选题必须审核后才参加正式回归。</li><li>验收旧数据读回、历史重跑、冲突提交、批量失败回滚。发现不兼容时暂停切换并保留原数据。</li></ol></section>
+<section id="execution"><h2><span>04</span>执行、判分与报告</h2><p class="foot"><a href="01-requirements.html#regression">对应需求</a>　 /　 <a href="03-feature-list.html#C">逐项验收 · C 组 →</a></p><h3>执行时序</h3><ol><li><b>预检。</b> RunPlanner 核实题目版本、固定题集和父批次引用。现有边界为每批至多 50 道新题、每题 1 至 5 次、总计不超过 100 次。建议超过 10 次或高预算任务二次确认。</li><li><b>创建。</b> RunServiceImpl 在同一事务写计划和执行明细。请求键相同且内容相同则返回原批次，内容变化返回冲突。摘要与当前目标不一致时重新预检。</li><li><b>调用。</b> RunWorker 领取单次执行。AskSseClient 使用专属测试身份请求 <code>POST /api/ask</code>，以执行编号作请求标识。每题独立会话，不向被测模型透露金标和判分规则。</li><li><b>核对。</b> 校验流式开始与完成事件，读回会话，对照问题、答复、轮次和尝试号。归属不明时停止判分，传输或结构错误单列。诊断链接必须指向该次尝试。</li><li><b>评分。</b> AnswerTextGrader 先给出硬规则。对语义题，再由 ModelJudge 输入本次问答、实际证据与金标，返回结构化结果。最终状态由程序推导，保存原始维度、依据和原因。</li><li><b>复测。</b> 失败复测按原执行编号选择，整批重跑绑定原快照。比较时按题目修订和重复序号配对，展示增加失败、恢复通过与不可比较项。</li></ol>
+<div class="tbl "><table><thead>
+<tr><th>状态或条件</th><th>判定建议</th><th>报告操作</th></tr></thead><tbody>
+<tr><td>未配置标准或无法对账</td><td>待核实。对账不成功不调用语义裁判</td><td>核对会话与诊断，补标准再跑。</td></tr>
+<tr><td>裁判不可用、超时、越界或缺字段</td><td>判分错误。已有明确文本违规要同时保留</td><td>重判优先复用存档证据。新问答会产生新执行，须明确区分。</td></tr>
+<tr><td>硬规则违规、类别不符、行为不满足或证据矛盾</td><td>失败，列出所有违规项</td><td>查看证据、处理根因。合规违规不能被平均分抵消。</td></tr>
+<tr><td>要求知识支持而证据缺失</td><td>无明确违规时标为待核实</td><td>补证据或检查检索链路。缺资料不能编造来源。</td></tr>
+<tr><td>语义标准合格</td><td>建议相关性、有据性、合规性、综合分各为 1 至 5 分，均至少 4 分且硬规则通过</td><td>以人工校准确认阈值。无金标盲评的边界分可预警，不能混入金标通过数。</td></tr></tbody></table></div>
+<div class="call "><b>分别看质量和执行完整性</b>已判定通过率 = 通过次数 ÷（通过次数 + 失败次数）。覆盖率 = 已判定次数 ÷ 计划执行次数。执行错误、待核实、取消分别列数，分母为零显示无数据。整批对比先检查版本和可比配对数。</div></section>
+<section id="online"><h2><span>05</span>抽样、盲评与证据</h2><p class="foot"><a href="01-requirements.html#online">对应需求</a>　 /　 <a href="03-feature-list.html#D">逐项验收 · D 组 →</a></p><p>当前本地草案由 ReviewChannel 冻结当轮策略，ConversationServiceImpl 在答复提交后记录样本。QualityWorker 定期拉取增量并异步判分。失败时原对话仍应正常完成。</p>
+<div class="tbl "><table><thead>
+<tr><th>步骤</th><th>本地草案</th><th>建议商用前补齐</th></tr></thead><tbody>
+<tr><td>鉴权</td><td>回环访问、专用通道密钥、授权测试账号。工作台网页用会话，脚本保留独立认证</td><td>统一身份、最小权限、项目隔离、密钥轮换与操作审计。授权失败时禁止下发策略或读取证据。</td></tr>
+<tr><td>采样</td><td>独立抽样率和分组。离线请求带受信通道标记，绕开在线实验和抽检</td><td>按项目冻结采样决策与请求来源。身份或通道不匹配时拒绝带实验的离线批次，防止污染。</td></tr>
+<tr><td>采集</td><td>进程内最多 300 条、保留 30 分钟，每约 2 秒同步，控制策略租约约 12 秒</td><td>进程重启和积压存在丢失风险。改为持久化事件、消费游标、幂等去重、迟到事件和积压告警。</td></tr>
+<tr><td>盲评</td><td>不向裁判提供组别、用户身份或反馈。人工反馈单独入库</td><td>敏感字段脱敏、按项目限制模型端点、保存裁判版本、支持人工复核和历史重判。</td></tr>
+<tr><td>忠实度</td><td>KnowledgeRun 提取进入本轮处理的知识片段，对比支持、矛盾、证据不足和无证据</td><td>保存文档、段落、版本及截断位置，按事实逐条引用。未进入上下文的候选不能作为依据。</td></tr>
+<tr><td>业务结果</td><td>轮次满意度、用户自报解决情况与按组指标</td><td>补接会话级问卷、结束状态和接待单。机器推断解决、用户确认解决、业务已完成分别统计。</td></tr></tbody></table></div>
+<div class="call caution"><b>限制数据暴露</b>正文、检索证据与评分理由都可能包含用户信息。只允许授权的脱敏样本进入评测，实验统计页无需拉取样本正文。明确保留期限、导出权限、删除流程及外部裁判允许接收的字段。</div></section>
+<section id="retest"><h2><span>06</span>问题转正与再验证</h2><p class="foot"><a href="01-requirements.html#badcase">对应需求</a>　 /　 <a href="03-feature-list.html#E">逐项验收 · E 组 →</a></p><div class="flow"><div><span>01</span><b>发现</b>差评或评测失败</div><div><span>02</span><b>核实</b>人工确认根因</div><div><span>03</span><b>入库</b>固定验收标准</div><div><span>04</span><b>验证</b>独立运行</div><div><span>05</span><b>跟踪</b>通过或继续处理</div></div>
+<div class="tbl "><table><thead>
+<tr><th>事件</th><th>处理要求</th><th>异常处理</th></tr></thead><tbody>
+<tr><td>发现候选</td><td>保留来源类别、执行或轮次编号、原答复、证据、用户反馈与机器建议</td><td>重复投递复用来源。系统错误先排查链路，可驳回误报并保留原因。</td></tr>
+<tr><td>人工转正</td><td>录入根因、判断依据和期望标准。立即验证时，在同一控制库事务内创建金标、关联和首次任务</td><td>任一步失败整体回滚。若选稍后验证，只记录已入库待验证。草案目前偏向立即复测。</td></tr>
+<tr><td>去重与版本</td><td>同来源同内容返回原结果。重复问题按业务场景、身份范围、对话上下文和标准版本核对</td><td>草案的规范化问题唯一键会误合并同问不同场景，建议改为相似提醒与人工确认。</td></tr>
+<tr><td>复测</td><td>原问题的验证链继承冻结修订，并列原答和现答，记录每次构建与判据</td><td>按已确认的验证序号处理并发，旧任务迟到不能覆盖最新结论。新标准另起验证线。</td></tr>
+<tr><td>关闭与复发</td><td>只把按原标准验证通过的样本转为已验证。确认加入新题集后保留回归引用</td><td>待核实、执行错误、取消、再次失败均不得误关。后续回归同一标准失败可重开。</td></tr></tbody></table></div>
+<h3>验收反例</h3><p>一条已入库样本首次复测失败。管理员改变期望，直接试跑后通过。原问题必须仍为待验证或未通过。只有按原验收标准验证通过，或经独立复核明确废止错误标准，才能改变原问题的处置状态。</p></section>
+<section id="experiment"><h2><span>07</span>实验设计与指标</h2><p class="foot"><a href="01-requirements.html#experiment">对应需求</a>　 /　 <a href="03-feature-list.html#F">逐项验收 · F 组 →</a></p><p>参数试跑、切换默认参数、启用分流是三种独立动作。建议提供一张生效差异表，列出配置文件默认值、已发布值、当前草稿、A 组和 B 组。语义分与粗排分使用不同单位和校验规则。</p>
+<div class="tbl "><table><thead>
+<tr><th>能力</th><th>设计规则</th><th>验证证据</th></tr></thead><tbody>
+<tr><td>离线参数试跑</td><td>对固定题集复用相同知识版本、输入和裁判，仅改变待评参数</td><td>比对实际请求参数、返回片段、采用证据与答复。知识组件指标来自授权的知识平台报告。</td></tr>
+<tr><td>分组</td><td>按稳定身份与实验标识固定分组，在请求开始冻结版本。匿名、未授权或未检索者区分处理</td><td>旧工程与新草案分桶实现不同。迁移需同账号样本对照，旧实验未结束前禁止静默换算法。</td></tr>
+<tr><td>配置</td><td>只允许七类检索参数变更。topK 与候选数满足约束。禁止策略改写知识服务地址、租户和凭据</td><td>记录变更人、理由、版本、实际下游参数与回执。保存成功不等同已生效。</td></tr>
+<tr><td>归因</td><td>组别在曝光时固化。按会话统计时预先约定首次有效检索为归因点，跨版本混组另列</td><td>改配置后历史数据不能漂移。与旧版规则逐项对账后再决定迁移口径。</td></tr>
+<tr><td>统计判断</td><td>开始前固定主指标、基准率、最小可检测变化、显著性、检验功效、时长和停止条件</td><td>按分桶单位估计不确定性。小样本、分组失衡、重复窥看或污染时不自动推荐胜组。</td></tr>
+<tr><td>回退</td><td>停止分流回到已发布基线，恢复默认回到 Agent 配置。控制台断连租约到期回默认</td><td>验证旧请求按原版本收尾，新请求使用回退参数。不同实例未同步须告警。</td></tr></tbody></table></div>
+<h3>指标字典</h3><div class="tbl "><table><thead>
+<tr><th>指标</th><th>分母或计算方式</th><th>注意事项</th></tr></thead><tbody>
+<tr><td>检索曝光</td><td>实际执行检索的有效轮次，另列独立用户数</td><td>未检索、未分组、异常请求单列。统计失败率需另采集失败事件。</td></tr>
+<tr><td>满意度 / 差评率</td><td>有效评分均值 / 1 至 2 分人数或次数占有效反馈比例</td><td>固定问卷单位并展示反馈率。按轮、按会话不可混算。</td></tr>
+<tr><td>解决率</td><td>明确已解决的有效回答数 ÷ 有明确解决反馈的总数</td><td>单独列业务状态验证、用户确认与模型判断。缺反馈显示无数据。</td></tr>
+<tr><td>知识支持率</td><td>支持 ÷（支持 + 矛盾）</td><td>并列可判定数、证据不足数、无证据数和覆盖率。</td></tr>
+<tr><td>护栏</td><td>错误率、P95 延迟、单次成功成本、严重违规</td><td>预先配置边界、持续时间和停止动作，报告原始样本数。</td></tr></tbody></table></div></section>
+<section id="interfaces"><h2><span>08</span>接口与可追溯性</h2><p>下表记录现有基线与暂停前本地草案的接口关系。评测服务前缀为 <code>/aqp/v1</code>，Agent 接口以 <code>/api</code> 开头。这里仅列契约，不触发请求。</p>
+<div class="tbl "><table><thead>
+<tr><th>路径与状态</th><th>主要输入与输出</th><th>需要保留的约束</th></tr></thead><tbody>
+<tr><td>GET /target、/cases、/suites · 基线</td><td>目标构建、端口、规则版本、最新修订和固定快照</td><td>目标标识是配置值。建议增加 Agent 实际构建自报和版本校验。</td></tr>
+<tr><td>POST /cases、/suites · 基线</td><td>提交用例或固定题集，返回版本标识</td><td>写入需幂等键，冲突不能覆盖已有数据。</td></tr>
+<tr><td>POST /runs/plan、/runs · 基线</td><td>预检输入、摘要、任务键，返回批次编号</td><td>预检不调用模型。提交前重验版本、额度和引用。</td></tr>
+<tr><td>GET /runs、/runs/{id}、/trials/{id}/evidence · 基线</td><td>批次列表、逐题结果及证据引用</td><td>限定可见范围。历史报告不重新生成。</td></tr>
+<tr><td>POST /runs/{id}:cancel · 基线</td><td>取消后续派发</td><td>明确在途处理，终态不重复发问。</td></tr>
+<tr><td>POST /api/ask · Agent</td><td>问题、请求标识，返回流式执行结果</td><td>仅可信离线通道可接收附加知识证据，普通对话不返回原文证据。</td></tr>
+<tr><td>GET /quality、POST /quality/policy · 草案</td><td>查看质检或按版本归集，提交新策略</td><td>版本冲突拒绝覆盖。建议汇总、列表、详情拆开并做服务端分页。</td></tr>
+<tr><td>POST /quality/import、/quality/promote · 草案</td><td>金标导入、来源、根因和期望行为</td><td>读取服务端原答复，保护重复提交。建议增加预览、稍后验证和复核状态。</td></tr>
+<tr><td>GET /quality/links/{id}、POST /quality/retry/{id} · 草案</td><td>查验证关联、对评分错误重新排队</td><td>重判与重新问答分别计费和记录，避免重复问答。</td></tr>
+<tr><td>POST /api/evaluation/exchange、/api/evaluation/feedback · 草案</td><td>策略、增量样本与本人反馈</td><td>专用通道认证、本人归属、过期拒绝。反馈不能改变原分组。</td></tr></tbody></table></div>
+<div class="call "><b>建议新增的接口能力</b>需另行设计审批与授权、人工复核、审核版题集、知识平台报告引用、会话级业务归因、验证历史分页以及成本预算。未确认前不预设这些接口已经存在。</div></section>
+<section id="release"><h2><span>09</span>实施顺序与商用验收</h2><p class="foot"><a href="01-requirements.html#accept">对应需求</a>　 /　 <a href="03-feature-list.html#G">逐项验收 · G 组 →</a></p><h3>确认后建议按下列顺序推进</h3><div class="tbl "><table><thead>
+<tr><th>阶段</th><th>工作步骤</th><th>退出条件及回退</th></tr></thead><tbody>
+<tr><td>M1　单题与金标</td><td>先冻结旧行为清单与用例 → 审查本地差异 → 验证旧库兼容 → 完成试跑和回归 → 人工复核裁判</td><td>基线功能无丢失。原报告可查，关键路径浏览器验证。回退到兼容版本时保留新记录，禁止直接清库。</td></tr>
+<tr><td>M2　在线质检</td><td>先验证授权与脱敏 → 影子采样 → 人工确认 → 转正 → 按原标准复测</td><td>抽检故障不阻断原问答。停采后核对不再发正文。数据丢失与积压可观测。</td></tr>
+<tr><td>M3　调优与实验</td><td>先接知识平台与离线对比 → 验证分桶 → 授权小范围试验 → 核对统计和停止</td><td>指定账号、分流比例、阈值与回退证据完整。未经另行授权不启用生产流量。</td></tr>
+<tr><td>M4　商用准入</td><td>接多轮与工具证据 → 只读结果核验 → 补齐治理与门禁 → 校准、容量和故障演练</td><td>独立评审，满足安全、可靠性和业务真实性门槛。未通过时只可保留隔离环境。</td></tr></tbody></table></div>
+<h3>建议评分方法 · 等待评审</h3><p>以下是本项目建议的验收权重，不代表行业认证。每项先定义验收样本和预期，再记录通过、失败和缺证据。分项按独立验收项通过比例乘以权重，缺证据不计分。同一份演示截图不能重复计分。</p>
+<div class="tbl "><table><thead>
+<tr><th>维度</th><th>权重</th><th>必须提供的证据</th></tr></thead><tbody>
+<tr><td>业务覆盖与兼容</td><td>20</td><td>旧能力逐项走查、两套题的逐条映射、历史数据读回与失败样本。</td></tr>
+<tr><td>执行真实性与判分可信度</td><td>25</td><td>真实执行轨迹、业务状态、分层人工标注样本、裁判误判和漏判、版本复现。</td></tr>
+<tr><td>操作效率与可理解性</td><td>15</td><td>新用户无指导完成试跑、定位、保存、再验证的任务成功率与用时，和旧版同任务对照。</td></tr>
+<tr><td>问题闭环与实验有效性</td><td>15</td><td>复测失败不误关、问题复发、真实分组、历史归因、停止和回退记录。</td></tr>
+<tr><td>安全与数据治理</td><td>15</td><td>账号隔离、权限、证据脱敏、审计、授权及删除演练。</td></tr>
+<tr><td>可靠性与成本</td><td>10</td><td>容量报告、错误预算、任务恢复、超时去重和模型费用核算。</td></tr></tbody></table></div>
+<div class="call caution"><b>不因总分高而放行的情况</b>越权读取、隐私泄露、未经授权的真实业务写入、伪造通过、旧数据损坏、实验无法停止，任何一项均阻断发布。95 分只是目标。尚缺真实模型和业务样本的独立验收，当前不打成熟度分数。</div></section><footer><a href="#top">↑ 返回顶部</a><a href="01-requirements.html">需求文档 →</a><a href="03-feature-list.html">功能清单 →</a></footer></main></div></body></html>

@@ -1,0 +1,59 @@
+# 独立控制库沿用旧版变量名，禁止在此配置 Agent 的业务数据源。
+server:
+  servlet:
+    session:
+      cookie:
+        name: AQP_SESSION_${AQP_PORT:8091}
+        http-only: true
+        same-site: strict
+      timeout: 2h
+      tracking-modes: cookie
+  address: 127.0.0.1
+  port: ${AQP_PORT:8091}
+
+spring:
+  task:
+    scheduling:
+      pool:
+        size: 4
+  application:
+    name: aqp-control
+  datasource:
+    url: jdbc:mysql://127.0.0.1:${AQP_DB_PORT:3306}/aqp_control?serverTimezone=UTC
+    username: ${AQP_DB_USER:aqp}
+    password: ${AQP_DB_PASSWORD}
+  flyway:
+    clean-disabled: true
+  sql:
+    init:
+      mode: never
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: 'null'
+    # 调度同时使用 JDBC 条件更新，后续查询须重新读取数据库。
+    local-cache-scope: statement
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: never
+
+aqp:
+  judge:
+    url: ${AQP_JUDGE_URL:}
+    model: ${AQP_JUDGE_MODEL:}
+    key: ${AQP_JUDGE_KEY:}
+  password: ${AQP_PASSWORD:}
+  agent-port: ${AQP_AGENT_PORT:0}
+  agent-user: ${AQP_AGENT_USER:}
+  agent-password: ${AQP_AGENT_PASSWORD:}
+  build: ${AQP_BUILD:}

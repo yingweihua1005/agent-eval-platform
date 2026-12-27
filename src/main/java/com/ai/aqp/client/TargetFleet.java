@@ -1,0 +1,49 @@
+package com.ai.aqp.client;
+
+import com.ai.aqp.config.AqpProperties;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import static com.ai.aqp.exception.EvaluationException.conflict;
+
+/** 可访问的本机隔离目标清单。工作台只能选择部署方授权的端口和制品，不能配置任意网络地址。 */
+@Component
+public class TargetFleet {
+    private final Map<Integer,Endpoint> endpoints=new TreeMap<>();
+
+    /** 部署编号以本机端口区分，构建摘要必须来自运行方，客户端不参与接口序列化。 */
+    private record Endpoint(String build,AskSseClient client) {}
+
+    /** 服务端显式授权附加目标，复用同一隔离域的凭据。默认目标继续供旧入口使用。 */
+    public TargetFleet(AqpProperties cfg,AskSseClient primary,
+                       @Value("${AQP_COMPARE_TARGETS:}") String list) {
+        endpoints.put(cfg.agentPort(),new Endpoint(cfg.build(),primary));
+        if(list.isBlank())return;
+        for(String pair:list.split(",",-1)) {
+            if(!pair.strip().matches("[0-9]{1,5}=[0-9a-f]{64}"))
+                throw new IllegalArgumentException("AQP_COMPARE_TARGETS 应填写端口=制品摘要，以逗号分隔");
+            String[] parts=pair.strip().split("=");
+            int port=Integer.parseInt(parts[0]);
+            if(port<1||port>65535||endpoints.containsKey(port)||endpoints.size()>=16)
+                throw new IllegalArgumentException("评测目标端口无效、重复或超过 16 项");
+            endpoints.put(port,new Endpoint(parts[1],new AskSseClient(primary,port,parts[1])));
+        }
+    }
+
+    /** 只向页面提供允许选择的端口，实际配置另行验签。 */
+    public List<Integer> ports(){return List.copyOf(endpoints.keySet());}
+
+    /** 每次解析固定端口时再次校验部署授权，不跟随重定向。 */
+    public AskSseClient client(int port) {
+        var ep=endpoints.get(port);
+        if(ep==null)throw conflict("目标端口未在服务端授权，请检查隔离部署");
+        return ep.client();
+    }
+
+    /** 冻结、预检、提交和执行前均需真实签名。 */
+    public String verified(int port) {
+        var raw=client(port).manifest();
+        if(raw.isBlank())throw conflict("端口 "+port+" 不可达、构建不符或回执验签未通过");
+        return raw;
+    }
+}
