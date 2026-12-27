@@ -1,8 +1,10 @@
 # V2.2 第二阶段第一批 · 评测目标、版本与双版本对比
 
+> 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
+
 当前行为与最新验收见[第二阶段九项整改](PHASE2-REMEDIATION.md)。第六节保留首次交付时的验收数据，便于对照。
 
-本批范围对应 [C08 跨构建对照与 C10 环境核验](../docs/evaluation-review/v2.2/03-feature-list.html) 和 [最终实现基线](../docs/evaluation-review/v2.2/08-implementation-baseline.html)。延续[第一阶段](PHASE1-FINAL.md)的单轮隔离执行、判据、21 项指标、复核和问题追踪。实验使用离线固定输入，没有分配线上流量，也没有发布权限。
+本批范围对应 [C08 跨构建对照与 C10 环境核验](docs/evaluation-review/v2.2/03-feature-list.html) 和 [最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)。延续[第一阶段](PHASE1-FINAL.md)的单轮隔离执行、判据、21 项指标、复核和问题追踪。实验使用离线固定输入，没有分配线上流量，也没有发布权限。
 
 ## 一　操作路径
 
@@ -36,7 +38,7 @@
 | dto/RunPlan、service/RunPlanner、service/impl/RunServiceImpl | Arm 保存实验编号、侧别与版本编号。两侧使用同一不可变请求。禁止将单侧批次套入默认端的普通复测。 |
 | repository/RunRepository、service/ExecutionService、service/impl/ExecutionServiceImpl、runner/RunWorker | 原有派发和试次血缘不变，额外读取分支部署。每次执行前核对环境，返回后再核验签名、来源、构建和配置。实验失败不自动改变正式候选。 |
 | service/impl/ReportService、service/impl/DuelAnalysis | 普通跨环境比较仍严格拦截。配对分析检查实验归属、版本、冻结清单、策略和裁判，计算转移、指标和实体区间。 |
-| 主工程 [MainAgentConfiguration](../src/main/java/com/ai/agentlearning/agent/main/MainAgentConfiguration.java)、[ExecutionReceipt](../src/main/java/com/ai/agentlearning/evaluation/ExecutionReceipt.java) | 复用实际组装的主系统提示词生成带密钥指纹，记录协议，避免把整个构建摘要误作提示词变化。指纹不覆盖运行中动态拼接的全部上下文。 |
+| 主工程 [MainAgentConfiguration](../agent-learning/src/main/java/com/ai/agentlearning/agent/main/MainAgentConfiguration.java)、[ExecutionReceipt](../agent-learning/src/main/java/com/ai/agentlearning/evaluation/ExecutionReceipt.java) | 复用实际组装的主系统提示词生成带密钥指纹，记录协议，避免把整个构建摘要误作提示词变化。指纹不覆盖运行中动态拼接的全部上下文。 |
 
 **提交与执行边界**。远端探测在事务外完成。冻结比较原清单、目标代次和预览摘要。预检摘要绑定请求、两目标及两计划摘要。确认时重新预检，事务中锁项目并复查幂等键、目标和题目有效性，再写入两批、试次、血缘及实验关系，任一步失败整体回滚。工作进程从原队列领取，每个批次同一时刻至多一个在途试次。两侧允许交错执行，不保证相同开始时间。取消不撤销已经发出的外部调用。读报告使用同一可重复读事务，避免跨时刻拼接。
 

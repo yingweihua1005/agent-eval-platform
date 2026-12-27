@@ -1,12 +1,14 @@
 # Agent 评测工作台 · 本机开发版
 
-**V2.2 入口**　[第二阶段九项整改、选版复验与最终验收](PHASE2-REMEDIATION.md) · [第二阶段 · 目标与版本、双版本执行、配对分析](PHASE2.md) · 　[第一阶段最终整改 · 判据、21 项指标、执行证据与环境快照](PHASE1-FINAL.md) · 　[真实验收版技术实现、启动与证据边界](PHASE1-LIVE.md) · 　[最新整改、验收与报告复算](PHASE1-REMEDIATION.md) ·　[评测中心](http://127.0.0.1:8091/studio.html) · [核心闭环技术实现、操作与验收](PHASE1.md) · [最终基线](../docs/evaluation-review/v2.2/08-implementation-baseline.html)
+**独立部署**　[启动、接口协议、数据保护及真实验收](docs/standalone.md) · [本次迁移验收记录](docs/split-acceptance.md) · [环境模板](.env.example)
+
+**V2.2 入口**　[第二阶段九项整改、选版复验与最终验收](PHASE2-REMEDIATION.md) · [第二阶段 · 目标与版本、双版本执行、配对分析](PHASE2.md) · 　[第一阶段最终整改 · 判据、21 项指标、执行证据与环境快照](PHASE1-FINAL.md) · 　[真实验收版技术实现、启动与证据边界](PHASE1-LIVE.md) · 　[最新整改、验收与报告复算](PHASE1-REMEDIATION.md) ·　[评测中心](http://127.0.0.1:8091/studio.html) · [核心闭环技术实现、操作与验收](PHASE1.md) · [最终基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)
 
 从「用例库」录入或导入，在「金标审核」由另一账号复核，再冻结版本并执行。失败行支持转问题、复验和合并回归。旧首页保留快速测试、运行记录、线上质检和检索实验，顶部的「评测中心」可进入新流程。
 
 [技术实现与源码导读](IMPLEMENTATION.md) 包含旧类到新类的对照、目录职责、从按钮到 Agent 的调用时序、事务边界、断点、只读排查 SQL、开发规范和升级验收。
 
-本工程在同一 Git 仓库内独立构建，使用 Java 21、Spring Boot 3.5.16、MyBatis-Plus 3.5.18、MySQL、Flyway、Lombok 和 Actuator。主工程无需引入评测依赖。配置见 [application.yml](src/main/resources/application.yml)，原接口保留。Flyway V5、V6 增加评测资产、试次来源和复核记录。
+本工程使用自己的 Git 仓库和 Maven 构建，使用 Java 21、Spring Boot 3.5.16、MyBatis-Plus 3.5.18、MySQL、Flyway、Lombok 和 Actuator。主工程无需引入评测依赖。配置见 [application.yml](src/main/resources/application.yml)，原接口保留。Flyway V5、V6 增加评测资产、试次来源和复核记录。
 
 先输入问题，填写可选的必含词、禁用词，点「运行单题」。右侧显示实际答复、逐条判定和诊断链接。勾选用例后可以直接批测，或保存为固定题集，之后点「日常回归」按保存时的版本运行。
 
@@ -18,7 +20,6 @@
 
 ```bash
 mvn -DskipTests package
-mvn -f aqp-control/pom.xml -DskipTests package
 ```
 
 旧的 verify_aqp.py 等开发脚本包含模拟依赖，不作为真实验收入口。仅构建成功也不代表业务验收通过。
@@ -26,8 +27,8 @@ mvn -f aqp-control/pom.xml -DskipTests package
 ## 连接已有的本机测试 Agent
 
 1. 单独准备名为 aqp_control 的空 MySQL 库，使用仅有该库迁移和读写权限的专用账号。Flyway 会自动创建并升级评测专用表。不要和问答应用共用 schema。
-2. 在隔离测试 Agent 的现有启动环境增加 `AQP_PORT=8091`，即可从聊天页和监控页跳转。不开启入口也可直接访问工作台。若需要单轮诊断，按[原平台说明](../README.md#监控面板与单轮诊断)启用诊断。
-3. 在独立终端按下表设置评测服务变量，然后从仓库根目录运行 `java -jar aqp-control/target/aqp-control-0.1.0-SNAPSHOT.jar`，打开 [评测工作台](http://127.0.0.1:8091/)。编辑账号为 evaluator，审核账号为 reviewer。
+2. 在隔离测试 Agent 的现有启动环境增加 `AQP_PORT=8091`，即可从聊天页和监控页跳转。不开启入口也可直接访问工作台。若需要单轮诊断，按[原平台说明](../agent-learning/README.md#监控面板与单轮诊断)启用诊断。
+3. 在独立终端按下表设置评测服务变量，然后从仓库根目录运行 `java -jar target/aqp-control-0.1.0-SNAPSHOT.jar`，打开 [评测工作台](http://127.0.0.1:8091/)。编辑账号为 evaluator，审核账号为 reviewer。
 
 | 环境变量 | 取值 |
 |---|---|

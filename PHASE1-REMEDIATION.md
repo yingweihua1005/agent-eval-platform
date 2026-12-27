@@ -1,6 +1,8 @@
 # V2.2 第一阶段整改 · 从空库到复发再验证
 
-[最终实现基线](../docs/evaluation-review/v2.2/08-implementation-baseline.html) · [原有功能和部署手册](README.md) · [接口与数据模型](PHASE1.md) · [验收场景](../scripts/verify_workflow.py)
+> 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
+
+[最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html) · [原有功能和部署手册](README.md) · [接口与数据模型](PHASE1.md) · [验收场景](scripts/legacy/verify_workflow.py)
 
 > 本文保留此前工作流说明。新增的判据纠错、原构建拦截、复核条件、真实验收与 V8 迁移以 [真实验收版](PHASE1-LIVE.md) 为准。文末旧脚本依赖模拟服务，不作为验收证据。
 
@@ -50,7 +52,7 @@ Java 链接相对 [com.ai.aqp](src/main/java/com/ai/aqp)。前端联动在 [stud
 | 13 导出回灌 | [ImportService](src/main/java/com/ai/aqp/service/impl/ImportService.java) 规范化空上下文、比对历史规格与来源 | 手工题和文件题一同导出，重新预检零新增 |
 | 14 模板约束 | 包装层和单行分别校验，预检摘要含目标代次、原文和行结果 | 未知 toolPolicy 拒绝，已知行区分重复、同源冲突和格式错误 |
 | 15 时区 | 数据库时间统一读取纪元毫秒，Instant 输出 UTC，浏览器按本地时区展示 | 同批意见时间晚于受理，验收脚本在两分钟内完成，无八小时偏移 |
-| 16 指标复算 | [AskSseClient](src/main/java/com/ai/aqp/client/AskSseClient.java)、GoldStandard、ReportService 和 [独立复算脚本](../scripts/recompute_aqp.py) | 检查原始计时、逐题权重、Token 完整性和缺数原因。未接数据的指标仍不可判 |
+| 16 指标复算 | [AskSseClient](src/main/java/com/ai/aqp/client/AskSseClient.java)、GoldStandard、ReportService 和 [独立复算脚本](scripts/recompute_aqp.py) | 检查原始计时、逐题权重、Token 完整性和缺数原因。未接数据的指标仍不可判 |
 
 ## 3. 一致性与持久化
 
@@ -99,10 +101,10 @@ python3 -B scripts/recompute_aqp.py report.json
 
 ```bash
 mvn package
-mvn -f aqp-control/pom.xml package
-python3 -B scripts/verify_aqp.py --remediation
-python3 -B scripts/verify_aqp.py --workflow
-python3 -B scripts/verify_aqp.py
+mvn -f pom.xml package
+python3 -B scripts/legacy/verify_aqp.py --remediation
+python3 -B scripts/legacy/verify_aqp.py --workflow
+python3 -B scripts/legacy/verify_aqp.py
 ```
 
 第一条验收从空白页面开始，使用两个浏览器上下文，操作上传、建题、审核、换版、执行、保留旧窗口、复发、复验、再回归并导出。第二条交叉验证接口、浏览器、双实例和 51 题。第三条覆盖原快速测试、取消与事务、反馈归属、抽检、检索实验回滚及旧入口转入新原单。截图输出到 aqp-control/target，属于可再生验收产物。

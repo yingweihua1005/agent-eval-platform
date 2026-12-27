@@ -1,6 +1,14 @@
 """V2.2 集成验收。复用隔离靶场，在两个服务进程之间检查状态是否持久化。"""
 import json
 import uuid
+# 仅历史工具需要被测工程的开发辅助脚本，真实验收和运行服务均不导入这些模块。
+import os
+import sys
+from pathlib import Path
+CONTROL = Path(__file__).resolve().parents[2]
+AGENT = Path(os.environ.get('AGENT_PROJECT',CONTROL.parent/'agent-learning')).expanduser().resolve()
+sys.path.extend([str(CONTROL/'scripts'),str(AGENT/'scripts')])
+
 from e2e_turn_requests import eventually
 from recompute_aqp import verify_report
 
@@ -250,7 +258,7 @@ def browser(port, password, reviewer, stub, empty=False):
             scope.get_by_role('button',name='运行全量').click()
             click('确认运行 1 次')
             finished()
-            edit.screenshot(path='aqp-control/target/studio-report.png')
+            edit.screenshot(path=CONTROL / 'target/studio-report.png')
             click('重判原答')
             click('确认重判')
             expect(edit.locator('main')).to_contain_text('原答重判记录')
@@ -279,7 +287,7 @@ def browser(port, password, reviewer, stub, empty=False):
             expect(edit.locator('#pairs')).to_contain_text('可比')
             nav('用例库')
             expect(edit.locator('main h1')).to_have_text('用例库')
-            edit.screenshot(path='aqp-control/target/studio-bank.png')
+            edit.screenshot(path=CONTROL / 'target/studio-bank.png')
             edit.set_viewport_size({'width':390,'height':844})
             assert edit.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors
@@ -325,7 +333,7 @@ def from_blank(edit,audit,click,nav,field,finished,expect,stub,errors):
     expect(edit.locator('#preview')).to_contain_text('共 2 项 · 可新增 0 项')
     nav('金标集')
     expect(main).to_contain_text('草稿成员 · 2 题')
-    edit.screenshot(path='aqp-control/target/acceptance-draft.png')
+    edit.screenshot(path=CONTROL / 'target/acceptance-draft.png')
     print('PASS: 空库双会话，先建金标集，手工和 JSONL 定向加入，下载两题再导入零新增',flush=True)
     nav('用例库')
     # 将操作限定在指定题目所在行，避免相邻修订的同名按钮被误点。
@@ -408,14 +416,14 @@ def from_blank(edit,audit,click,nav,field,finished,expect,stub,errors):
         click('转待观察',audit)
     assert response.value.status==409
     expect(audit.locator('#alert')).to_contain_text('仅允许复核')
-    audit.screenshot(path='aqp-control/target/acceptance-stale.png')
+    audit.screenshot(path=CONTROL / 'target/acceptance-stale.png')
     click('单项复测')
     click('确认运行 1 次')
     finished()
     nav('Bad Case 归因')
     expect(main).to_contain_text('待继续修复')
     expect(main).to_contain_text('失败记录 · 4 次')
-    edit.screenshot(path='aqp-control/target/acceptance-reopen.png')
+    edit.screenshot(path=CONTROL / 'target/acceptance-reopen.png')
     stub.fixed=True
     click('按原标准复验')
     field('fix','fixture-patch-2')
@@ -440,7 +448,7 @@ def from_blank(edit,audit,click,nav,field,finished,expect,stub,errors):
     assert 0 <= (dt(report['opinion']['created'])-dt(report['detail']['run']['created'])).total_seconds() < 120
     nav('Bad Case 归因')
     expect(main).to_contain_text('待观察')
-    edit.screenshot(path='aqp-control/target/acceptance-observe.png',full_page=True)
+    edit.screenshot(path=CONTROL / 'target/acceptance-observe.png',full_page=True)
     nav('回归测试集')
     click('按保护清单建集')
     expect(edit.locator('dialog input[name=member]:checked')).to_have_count(1)

@@ -1,6 +1,8 @@
 # V2.2 第二阶段整改 ｜ 从双版本实验到正式回归
 
-[原设计与启动说明](PHASE2.md) · [最终实现基线](../docs/evaluation-review/v2.2/08-implementation-baseline.html) · [第一阶段判据](PHASE1-FINAL.md)
+> 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
+
+[原设计与启动说明](PHASE2.md) · [最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html) · [第一阶段判据](PHASE1-FINAL.md)
 
 ## 一　用户操作
 
@@ -17,7 +19,7 @@
 
 |审查项|实现和边界|复验要点|
 |---|---|---|
-|01 版本漏检执行预算|[ExecutionReceipt](../src/main/java/com/ai/agentlearning/evaluation/ExecutionReceipt.java) 读取实际绑定的 ManagerProperties、TokenBudgetProperties，加入签名原文。service/FrozenTargets 检查清单协议和部署。|同一制品逐次只改变一项，旧版预检应返回 409。重冻后须明确声明差异。|
+|01 版本漏检执行预算|[ExecutionReceipt](../agent-learning/src/main/java/com/ai/agentlearning/evaluation/ExecutionReceipt.java) 读取实际绑定的 ManagerProperties、TokenBudgetProperties，加入签名原文。service/FrozenTargets 检查清单协议和部署。|同一制品逐次只改变一项，旧版预检应返回 409。重冻后须明确声明差异。|
 |02 转问题后无复现和选版|dto/RunRequest、dto/Workflow.Action 增加可选 versionId。service/RunPlanner 校验原复测项，service/impl/IssueService 校验真实差异和义务，ReportService 复核当前部署。studio.js 提供两个独立动作。|原版本复现成功执行仍可判失败。原失败配置不得算修复。指定修复版的复验、全量及报告回执必须对应同一版本。|
 |03 重复失败失联|repository/RunRepository.failureScope 查实验关系及批次父链。service/impl/ExecutionServiceImpl 与 repository/ProjectRepository 在试次完成事务中关联已有问题。|独立探索保留报告，用户确认后建单。派生重跑和原分支复现按同源或相同用例修订追加事件，重复归因不重复计数。探索结果不撤销候选。|
 |04 旧页单侧取消|RunRepository.cancellationScope 由任一侧批次反查实验。RunServiceImpl 在同一事务按 A、B 顺序停止队列，DuelService 与 workbench.js 复用该路径。|核对两端排队项终态、已开始项的时间。取消不撤回在途外部请求，仍可能计费。|

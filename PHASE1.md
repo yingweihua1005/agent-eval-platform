@@ -1,6 +1,8 @@
 # V2.2 独立评测中心 · 第一阶段实现与验收
 
-[第一阶段整改及端到端验收](PHASE1-REMEDIATION.md) · [启动手册](README.md) · [执行引擎与旧入口](IMPLEMENTATION.md) · [最终实现基线](../docs/evaluation-review/v2.2/08-implementation-baseline.html) · [端到端脚本](../scripts/verify_workflow.py)
+> 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
+
+[第一阶段整改及端到端验收](PHASE1-REMEDIATION.md) · [启动手册](README.md) · [执行引擎与旧入口](IMPLEMENTATION.md) · [最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html) · [端到端脚本](scripts/legacy/verify_workflow.py)
 
 ## 1. 交付边界和入口
 
@@ -19,22 +21,7 @@
 
 ## 2. 启动与复现
 
-从仓库根执行。使用 JDK 21、Maven、MySQL 8、Redis、Python 3、Playwright 和 Chrome。若使用自有靶场，先按 [环境变量表](README.md#连接已有的本机测试-agent) 配好专用库和隔离账号。只执行根 Maven 命令不会构建评测应用。
-
-```bash
-mvn package
-mvn -f aqp-control/pom.xml package
-python3 -B scripts/verify_aqp.py --workflow --preview
-```
-
-要从零开始体验，构建后单独执行 `python3 -B scripts/verify_aqp.py --empty-preview`。启动时检查用例库为空，登录信息仅写入终端提示的临时目录，权限为当前用户可读写。编辑账号和审核账号各用一个浏览器上下文。用「你好」配必含词「测试回答」可验证通过，改成「一年」可观察失败归因。空库预览的模型返回固定测试回答，原标准下从失败转为通过的过程由 --workflow 自动切换测试服务响应来验证。
-
-带 --workflow 时，脚本随机分配端口，自动跑用例，再在终端显示编辑和审核入口。保留终端时数据有效。用普通窗口登录 evaluator，用另一浏览器上下文登录 reviewer，同一浏览器的普通标签页会共享会话。按 Enter 结束后自动释放本轮临时数据。脚本会打印本次临时口令，请勿转发终端日志。直接启动独立服务时使用 `java -jar aqp-control/target/aqp-control-0.1.0-SNAPSHOT.jar`，默认页面为 [评测中心](http://127.0.0.1:8091/studio.html)。
-
-- `AQP_PASSWORD` 与 `AQP_REVIEWER_PASSWORD` 应不同，分别至少 16 位 ASCII。后者留空时仅可编辑和探索，无法完成审批。浏览器登录提交一次认证后使用绑定端口的 HttpOnly 会话，脚本支持 Basic。只允许回环访问。
-- `AQP_AGENT_PORT`、`AQP_BUILD` 指向专用隔离部署。配置账号时同时设置用户和密码。修复后由开发者更新靶场并同步构建标识，等旧批次结束，再重启同一控制库上的评测实例。修复标识用于追溯，无法靠填表改变模型。
-- `AQP_CHANNEL_KEY` 与目标保持一致，用于标识评测流量。独立测试账号、测试库和外部工具沙箱仍需单独配置。当前适配器面向单轮问答，禁止拿生产写操作做演练。
-- 语义判据会将问题、回答、检索依据、行为要求发到管理员配置的裁判端点。只使用获准的服务和脱敏样本。无裁判配置时纯文本断言仍可执行，含语义判据的计划直接拒绝。
+按[独立工程手册](docs/standalone.md)配置两个受测实例，在本工程运行真实验收脚本。所有阶段使用独立控制库，保留原始报告，不从旧批次补填答案。
 
 ## 3. 功能到源码
 
@@ -165,10 +152,10 @@ WHERE v.issue_id = ? ORDER BY v.seq;
 
 | 命令 | 检查点 |
 |---|---|
-| `mvn -f aqp-control/pom.xml package` | 独立工程单测与打包。新增 [ReportServiceTest](src/test/java/com/ai/aqp/service/ReportServiceTest.java) 覆盖五槽一恢复四稳定、重复槽拒绝、四组一缺失 |
-| `python3 -B scripts/verify_aqp.py --remediation` | 空库浏览器双账号。定向入集、JSONL 上传、退回后换版、旧页复核 409、复发原单、再次验证到待观察、导出独立复算 |
-| `python3 -B scripts/verify_aqp.py --workflow` | 临时空库和两个评测实例。覆盖 JSONL 重复与冲突、阻止自审、同题五次失败逐次配对、原单再失败、提交去重、审核失效、复核阻断和转待观察 |
+| `mvn -f pom.xml package` | 独立工程单测与打包。新增 [ReportServiceTest](src/test/java/com/ai/aqp/service/ReportServiceTest.java) 覆盖五槽一恢复四稳定、重复槽拒绝、四组一缺失 |
+| `python3 -B scripts/legacy/verify_aqp.py --remediation` | 空库浏览器双账号。定向入集、JSONL 上传、退回后换版、旧页复核 409、复发原单、再次验证到待观察、导出独立复算 |
+| `python3 -B scripts/legacy/verify_aqp.py --workflow` | 临时空库和两个评测实例。覆盖 JSONL 重复与冲突、阻止自审、同题五次失败逐次配对、原单再失败、提交去重、审核失效、复核阻断和转待观察 |
 | 同上，Chrome 双会话 | 模板导入、手工建题、审核人通过、冻结金标、执行失败、记录归因、修复复验、原两题加一题全量回归、独立复核和对比。截图在 target/studio-bank.png 与 target/studio-report.png |
-| `python3 -B scripts/verify_aqp.py` | 原有流程，包含跨实例提交、事务回滚、失联处理、登录、快速测试、诊断跳转、日常回归、线上抽样、检索实验和反馈归属 |
+| `python3 -B scripts/legacy/verify_aqp.py` | 原有流程，包含跨实例提交、事务回滚、失联处理、登录、快速测试、诊断跳转、日常回归、线上抽样、检索实验和反馈归属 |
 
 隔离验收运行真实 Java Agent、评测应用、MySQL 和 Redis。模型生成、知识检索和裁判均由本机测试服务提供。脚本切换合成回答来模拟修复，不改主工程提示词。通过这些测试只证明所列业务路径可执行。真实模型效果、外部业务终态、企业身份、多租户和容量仍待专项验收。审核人是独立本地凭据，无法保证由不同自然人持有。第一阶段不提供跨项目访问、生产灰度分流、真实观察窗口或自动关单。

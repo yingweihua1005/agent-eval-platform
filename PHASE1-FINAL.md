@@ -1,6 +1,8 @@
 # V2.2 第一阶段 · 判定、指标与证据链
 
-本轮覆盖独立控制端 aqp-control 和 Agent 的取证通道。依赖关系、账号和启停流程沿用[真实环境手册](PHASE1-LIVE.md)，功能定义见[最终实现基线](../docs/evaluation-review/v2.2/08-implementation-baseline.html)。以下描述本版可执行范围。模型的结论仍需抽样校准，业务系统的写入结果必须单独核验。
+> 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
+
+本轮覆盖独立控制端 aqp-control 和 Agent 的取证通道。依赖关系、账号和启停流程沿用[真实环境手册](PHASE1-LIVE.md)，功能定义见[最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)。以下描述本版可执行范围。模型的结论仍需抽样校准，业务系统的写入结果必须单独核验。
 
 ## 1　从空项目到复测
 
@@ -15,7 +17,7 @@
 
 | 所在包或目录 | 类与职责 |
 |---|---|
-| aqp-control/src/main/resources/static | studio.js 的用例编辑、预检、报告、比较、分页下钻和证据对话框，studio.css 控制布局。保留原首页和原接口 |
+| src/main/resources/static | studio.js 的用例编辑、预检、报告、比较、分页下钻和证据对话框，studio.css 控制布局。保留原首页和原接口 |
 | com.ai.aqp.dto | CaseSpec.criteria 为可选契约，Criteria.Rule 保存角色、类型、值、界限和语境，RuleCheck 留偏移与原因。Assessment 含 text、answer、process、business、reasons、observations。RunPlan.Environment 保存预检时冻结的身份与配置 |
 | com.ai.aqp.service | CaseValidator 执行结构和跨字段检查。RunPlanner 绑定目标、判分版本和环境。执行前复验计划摘要。导入、版本、问题单、重判均沿用修订中的条件 |
 | com.ai.aqp.grader | AnswerTextGrader 保持旧规则，AssertionEngine 编译和执行组合条件，ModelJudge 用冻结金标与真实引文判定，EvidenceGrader 合并原始观测和硬约束 |
@@ -77,7 +79,7 @@ DeepSeek 可输出必要行为命中、禁止行为、事实、支持或反证�
 
 ## 5　凭据、环境与升级
 
-- 采用 Java 21。按[手册](PHASE1-LIVE.md)创建独立的两个 MySQL 库、用户和隔离 Redis，设置真实模型、知识服务、MCP、控制端裁判、编辑与审核角色。先排空旧任务并备份，分别执行 mvn -DskipTests package 和 mvn -f aqp-control/pom.xml -DskipTests package。构建只验证编译。启动顺序为底层服务、Agent 可执行 JAR、控制端。运行目录不能提供可核验的 JAR 构建摘要。
+- 采用 Java 21。按[手册](PHASE1-LIVE.md)创建独立的两个 MySQL 库、用户和隔离 Redis，设置真实模型、知识服务、MCP、控制端裁判、编辑与审核角色。先排空旧任务并备份，分别执行 mvn -DskipTests package 和 mvn -f pom.xml -DskipTests package。构建只验证编译。启动顺序为底层服务、Agent 可执行 JAR、控制端。运行目录不能提供可核验的 JAR 构建摘要。
 - 受信通道使用相同 AQP_CHANNEL_KEY、AQP_RECEIPT_KEY 和 AQP_ISOLATED_ENV，通道与回执密钥各自独立。控制端 AQP_BUILD 取实际 Agent JAR 的完整 SHA-256。Agent 侧 /api/evaluation/manifest 提供原始清单和签名。登记模型、端点指纹、输入与输出预算、构建及提示相关配置指纹、路由、工具清单、权限、知识检索配置和账本开关。控制端绑定工作身份、裁判地址、模型与判据版本。
 - 知识服务发布方应提供真实、可追溯的 AQP_KB_VERSION。未给出时显示 UNPINNED，声明文档标注的任务仅可分析，不能获批。该变量是部署方声明，当前无法独立验证知识服务是否悄然切换索引。普通金标题未声明 documents 时不会自动强制这个条件。
 - aqp-v2 回执采用长度分帧的 HMAC-SHA256，对环境、构建、试次、会话、轮次、问答相关证据、工具、原始清单与事实验签。重复执行、配置漂移、失效修订、不完整覆盖、未解决问题、阈值不达标或声明了必需指标却无对应证据均会影响复核资格。审批时再次检查。历史报告不补签，不覆盖原意见。新判分版本为 answer-text-v3 和 gold-v3/模型，策略标识 criteria-v3/metrics-2.2.3。

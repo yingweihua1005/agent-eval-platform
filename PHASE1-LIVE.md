@@ -1,13 +1,15 @@
 # V2.2 第一阶段真实环境整改与技术实现
 
+> 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
+
 > 本文记录前一轮实现。当前判分版本、回执、V9 迁移和指标口径见[最终整改技术手册](PHASE1-FINAL.md)。
 
-适用 [最终实现基线](../docs/evaluation-review/v2.2/08-implementation-baseline.html)。独立评测中心仍位于本仓库的 aqp-control，独立编译、独立控制库。Agent 只接收用户问题和请求编号，不接收标准答案。生产发布、观察与关单仍由外部授权流程负责。新规则优先于旧演示手册。
+适用 [最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)。评测中心使用独立的 aqp-control 仓库，独立编译、独立控制库。Agent 只接收用户问题和请求编号，不接收标准答案。生产发布、观察与关单仍由外部授权流程负责。新规则优先于旧演示手册。
 
 ## 1　运行和升级
 
-1. 准备专用 MySQL 8 的 agent_learning、aqp_control 两个库，各用独立账号。准备隔离 Redis、知识服务、真实模型和仅用于验收的用户。沿用 [主工程运行说明](../README.md) 的模型、数据库及登录设置。真实调用会产生费用并向配置的模型发送问题、回答和裁判所需的证据，先确认语料允许外发。
-2. 在仓库根目录分别运行 `mvn -DskipTests package`、`mvn -f aqp-control/pom.xml -DskipTests package`。这两个指令只构建，历史测试包含模拟服务，本轮未执行。新建库时保留 Flyway 自动迁移。旧库先备份并清空在途任务，尤其是 gold-v1 计划，新判分器标识已升级为 gold-v2，旧队列不会自动改成新策略。
+1. 准备专用 MySQL 8 的 agent_learning、aqp_control 两个库，各用独立账号。准备隔离 Redis、知识服务、真实模型和仅用于验收的用户。沿用 [主工程运行说明](../agent-learning/README.md) 的模型、数据库及登录设置。真实调用会产生费用并向配置的模型发送问题、回答和裁判所需的证据，先确认语料允许外发。
+2. 在两个仓库根目录各运行一次 `mvn -DskipTests package`。这两个指令只构建，历史测试包含模拟服务，本轮未执行。新建库时保留 Flyway 自动迁移。旧库先备份并清空在途任务，尤其是 gold-v1 计划，新判分器标识已升级为 gold-v2，旧队列不会自动改成新策略。
 3. 在 Agent 和控制端进程中配置相同的 AQP_ISOLATED_ENV、AQP_RECEIPT_KEY、AQP_CHANNEL_KEY。环境名限 1–64 位英文字母、数字、下划线或连字符。两个密钥分别生成，均至少 32 字符，避免复用。通过受控启动环境注入，禁止放在前端、提交到仓库或打印。控制端 AQP_BUILD 应取实际启动的 Agent JAR 的 SHA-256，不取控制端包，不截断。可用下列命令在启动控制端前计算。
 
 ```bash
@@ -15,12 +17,12 @@ export AQP_BUILD="$(shasum -a 256 target/agent-learning-0.1.0-SNAPSHOT.jar | awk
 ```
 
 4. Agent 开启 AGENT_DIAGNOSTICS_ENABLED、AGENT_KNOWLEDGE_ENABLED，配置 AGENT_KNOWLEDGE_URL、KB_CS_KEY、KB_CS_SECRET。AQP_REVIEW_USERS 填 Agent 实际解析后的用户标识，本次隔离账号对应 ltm- 前缀。AQP_PORT 指向控制端。控制端设置 AQP_AGENT_PORT、AQP_AGENT_USER、AQP_AGENT_PASSWORD、AQP_PASSWORD、AQP_REVIEWER_PASSWORD 和独立控制库配置。裁判用 AQP_JUDGE_URL、AQP_JUDGE_MODEL、AQP_JUDGE_KEY，实测使用 DeepSeek 官方 chat/completions 与 deepseek-flash。不要启用 AQP_SIMULATION。
-5. 两个终端分别运行 `java -jar target/agent-learning-0.1.0-SNAPSHOT.jar` 和 `java -jar aqp-control/target/aqp-control-0.1.0-SNAPSHOT.jar`。只在隔离回环环境启动。双实例验证时同构建实例使用相同控制库、账号、通道、目标和策略，监听不同端口。迁移发布时先停止旧队列，避免多个目标同时接管在线抽样。工作台为 /studio.html，旧首页保留快速测试和在线质检入口。
+5. 两个终端分别运行 `java -jar target/agent-learning-0.1.0-SNAPSHOT.jar` 和 `java -jar target/aqp-control-0.1.0-SNAPSHOT.jar`。只在隔离回环环境启动。双实例验证时同构建实例使用相同控制库、账号、通道、目标和策略，监听不同端口。迁移发布时先停止旧队列，避免多个目标同时接管在线抽样。工作台为 /studio.html，旧首页保留快速测试和在线质检入口。
 6. 空库先看 /aqp/v1/workflow、/aqp/v1/runs、/aqp/v1/workflow/issues，确认没有资产和历史结果。手填原题、导入文件、送审、切换 reviewer、审核、冻结，先运行单题再执行全量。第一份导出的 JSON 必须有 trace.source 为 ISOLATED，模型题有 review.model、判据及 billing。未核验的历史批次仍能浏览和分析。
 
 ## 2　代码位置与调用约定
 
-下表中 Agent 相对路径从 [主工程 Java 目录](../src/main/java/com/ai/agentlearning/) 起算，控制端从 [AQP Java 目录](src/main/java/com/ai/aqp/) 起算。
+下表中 Agent 相对路径从 [主工程 Java 目录](../agent-learning/src/main/java/com/ai/agentlearning/) 起算，控制端从 [AQP Java 目录](src/main/java/com/ai/aqp/) 起算。
 
 | 层次 | 类、文件 | 实际职责 |
 |---|---|---|
@@ -57,6 +59,6 @@ Agent 在启动时通过 ApplicationHome 定位 JAR 并流式计算摘要。v1 �
 
 - 两批存在共同根试次时按根配对。独立批次按 caseId、revision、ordinal 配对，输入、目标端口、判分器及可判性均需相符。独立随机重复不推断配对。四道题中换一道修订时会出现五行，其中三行可比，旧、新修订各占一个未配对槽。
 - M14 按实际有权重要点的语义样本计算并展示覆盖。M19 使用受理至结果落库耗时，另列单试次处理 P95。M20 只汇总可核对的 Agent 执行，裁判首判与重判另列。裁判按模型及供应商请求 ID 去重，缓存和推理属于子项。缺报或重复导致该组总量不可判，不能填零。M21 仍需账本和价目。
-- [复算工具](../scripts/recompute_aqp.py) 只读真实导出，运行 `python3 -B scripts/recompute_aqp.py 报告.json`。校验计划、分布、覆盖、时钟、逐试次证据、指标与裁判分账。复算一致证明计算可重现，无法代替回答正确性审核。
+- [复算工具](scripts/recompute_aqp.py) 只读真实导出，运行 `python3 -B scripts/recompute_aqp.py 报告.json`。校验计划、分布、覆盖、时钟、逐试次证据、指标与裁判分账。复算一致证明计算可重现，无法代替回答正确性审核。
 - 业务原文、轨迹和会话编号均需按敏感数据管理。验收附件限本机使用，绝不提交运行密钥、完整进程环境或服务日志。
 

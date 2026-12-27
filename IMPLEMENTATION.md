@@ -1,5 +1,7 @@
 # Agent 评测工作台第一阶段技术实现与源码导读
 
+> 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
+
 > 最新迁移、保护清单、原单复发与验收见 [第一阶段整改说明](PHASE1-REMEDIATION.md)。V2.2 新增业务见 [核心闭环实现说明](PHASE1.md)。下文记录原快速测试链路和分层迁移，旧版测试数量、行号与能力边界仅供历史对照。
 
 本文对应 `feature/agent-evaluation` 上的本机开发版。读者可以从任一工作台按钮追到 HTTP 接口、Java 方法及 MySQL 记录。环境配置、启动命令和临时体验入口见 [运行手册](README.md)。
@@ -8,18 +10,16 @@
 
 ## 1. 代码在何处，怎样在 IDEA 打开
 
-从仓库根目录看，`src/` 是原 Agent 应用，`aqp-control/src/` 是评测应用。两者各有一个 Spring Boot 启动类、一份 Maven 配置和各自的数据库迁移。根 [pom.xml](../pom.xml) 没有声明聚合模块。只在根目录执行 `mvn package` 只会打包原 Agent。
-
-在 IDEA 里用 Maven 工具窗口的「添加 Maven 项目」选择 [aqp-control/pom.xml](pom.xml)，或右键该文件选择「Add as Maven Project」。两边都使用 JDK 21。运行配置分别选择 [AgentLearningApplication](../src/main/java/com/ai/agentlearning/AgentLearningApplication.java) 和 [AqpApplication](src/main/java/com/ai/aqp/AqpApplication.java)，评测服务使用独立的环境变量。查看尚未提交的新文件时也要看 Git 的 Unversioned Files。
+在 IDEA 中分别打开 aqp-control 和 agent-learning 的 POM，均选 JDK 21。评测入口 [AqpApplication](src/main/java/com/ai/aqp/AqpApplication.java) 可单独打包。下文指向被测端的源码链接仅用于平级检出后的代码导读。
 
 ### 原应用已有的接入点
 
 | 文件 | 接入方式 | 职责 |
 |---|---|---|
-| [EvaluationEntryController.java](../src/main/java/com/ai/agentlearning/controller/EvaluationEntryController.java#L11) | 已有入口 | `GET /api/evaluation/access`。仅向本机 IPv4 回环请求返回合法的 `AQP_PORT`，其他情况返回 0 |
-| [evaluation-entry.js](../src/main/resources/static/evaluation-entry.js) | 已有入口 | 本机页面读取端口，插入新标签页链接。没有配置时保持原页面，入口可见不表示服务已就绪 |
-| [聊天页](../src/main/resources/static/index.html#L229) 和 [监控页](../src/main/resources/static/monitor.html#L9) | 加载脚本 | 加载上述入口脚本 |
-| [仓库 README](../README.md) | 文档索引 | 增加工作台入口和文档索引 |
+| [EvaluationEntryController.java](../agent-learning/src/main/java/com/ai/agentlearning/controller/EvaluationEntryController.java#L11) | 已有入口 | `GET /api/evaluation/access`。仅向本机 IPv4 回环请求返回合法的 `AQP_PORT`，其他情况返回 0 |
+| [evaluation-entry.js](../agent-learning/src/main/resources/static/evaluation-entry.js) | 已有入口 | 本机页面读取端口，插入新标签页链接。没有配置时保持原页面，入口可见不表示服务已就绪 |
+| [聊天页](../agent-learning/src/main/resources/static/index.html#L229) 和 [监控页](../agent-learning/src/main/resources/static/monitor.html#L9) | 加载脚本 | 加载上述入口脚本 |
+| [仓库 README](../agent-learning/README.md) | 文档索引 | 增加工作台入口和文档索引 |
 
 原有 Java 业务类、主工程 Maven 依赖和业务表结构都保持原样。工作台从另一个进程访问问答服务，运行时仍会经原有业务流程产生会话、轮次和已启用的诊断记录，需使用专用测试环境。
 
@@ -27,7 +27,7 @@
 
 | 面向 | 统一做法 | 实现与边界 |
 |---|---|---|
-| 构建 | Maven、Java 21、Spring Boot 3.5.16、Boot Maven Plugin | [主工程 POM](../pom.xml) 和 [评测 POM](pom.xml) 各自产生可执行 JAR，无父子模块依赖 |
+| 构建 | Maven、Java 21、Spring Boot 3.5.16、Boot Maven Plugin | [主工程 POM](../agent-learning/pom.xml) 和 [评测 POM](pom.xml) 各自产生可执行 JAR，无父子模块依赖 |
 | Web | Spring MVC、Jakarta Validation、Jackson、Lombok | 控制器接收 record DTO，构造注入，约束在 HTTP 边界校验。工作台保留原生 HTML/CSS/JS 和 `resources/static`，无新增前端构建步骤，未引入主聊天页使用的 jQuery |
 | 持久化 | MyBatis-Plus Boot 3 Starter 与 JSqlParser 3.5.18、MySQL Connector/J、Flyway | [MybatisPlusConfig](src/main/java/com/ai/aqp/config/MybatisPlusConfig.java) 注册独立 Mapper 扫描与 MySQL 分页插件。普通单表操作复用 [BaseRepository](src/main/java/com/ai/aqp/repository/BaseRepository.java)，复合主键、行锁、批量写入和跨表查询显式处理 |
 | 配置 | [application.yml](src/main/resources/application.yml)、[@ConfigurationProperties](src/main/java/com/ai/aqp/config/AqpProperties.java)、[PropertiesConfiguration](src/main/java/com/ai/aqp/config/PropertiesConfiguration.java) | 保留 AQP 系列变量、回环绑定、严格 JSON 字段、禁止 Flyway 清库及 SQL 自动初始化。端口越界、构建为空、口令不合规、靶场凭据不成对会阻止启动 |
@@ -37,7 +37,7 @@ AgentScope、Redis、模型、知识检索和 MCP 的配置归原应用。评测
 
 ### 重构前后如何找代码
 
-以下路径相对 `aqp-control/src/main/java/com/ai/aqp/`。根包只保留启动类。每个链接可直接查看具体实现。
+以下路径相对 `src/main/java/com/ai/aqp/`。根包只保留启动类。每个链接可直接查看具体实现。
 
 | 原位置 | 当前入口 | 职责 |
 |---|---|---|
@@ -116,9 +116,9 @@ sequenceDiagram
 | 2 | [preview](src/main/java/com/ai/aqp/service/RunPlanner.java#L41) | 检查修订、题集和来源。单题运行一次时 `total=1`。预检请求不调用模型 |
 | 3 | [submit](src/main/java/com/ai/aqp/service/impl/RunServiceImpl.java#L49) | 重做预检并校验摘要，同一事务写入 1 条 run 和 1 条 trial。此时拿到 runId，还没有回答 |
 | 4 | [claim](src/main/java/com/ai/aqp/service/impl/ExecutionServiceImpl.java#L25) → [send](src/main/java/com/ai/aqp/client/AskSseClient.java#L71) | 断点从 HTTP 线程切到调度线程。`requestId=trialId`，不传 sessionId，必含词及禁用词不会传给模型 |
-| 5 | 原应用 [QuestionController.ask](../src/main/java/com/ai/agentlearning/controller/QuestionController.java#L47) → [ConversationServiceImpl.askStream](../src/main/java/com/ai/agentlearning/service/impl/ConversationServiceImpl.java#L162) → [commitAnswer 调用处](../src/main/java/com/ai/agentlearning/service/impl/ConversationServiceImpl.java#L276) | 观察原系统分配的会话、轮次和执行尝试，模型生成及最终提交沿用原流程 |
+| 5 | 原应用 [QuestionController.ask](../agent-learning/src/main/java/com/ai/agentlearning/controller/QuestionController.java#L47) → [ConversationServiceImpl.askStream](../agent-learning/src/main/java/com/ai/agentlearning/service/impl/ConversationServiceImpl.java#L162) → [commitAnswer 调用处](../agent-learning/src/main/java/com/ai/agentlearning/service/impl/ConversationServiceImpl.java#L276) | 观察原系统分配的会话、轮次和执行尝试，模型生成及最终提交沿用原流程 |
 | 6 | [decodeStream](src/main/java/com/ai/aqp/client/AskSseClient.java#L137) | 从 start 取 AgentTrace，只采信 done.answer。当前实现收完整个 SSE 响应再解析，页面展示逐项进度，不做逐字流式显示 |
-| 7 | [reconcile](src/main/java/com/ai/aqp/client/AskSseClient.java#L95) → 原应用 [history](../src/main/java/com/ai/agentlearning/controller/QuestionController.java#L82) → [getHistory](../src/main/java/com/ai/agentlearning/service/impl/ConversationServiceImpl.java#L528) | 校验 sessionId、turnId、attemptNo、user / assistant 顺序和原文。读回缺失或不匹配时保留回答，跳过判分并返回 UNKNOWN |
+| 7 | [reconcile](src/main/java/com/ai/aqp/client/AskSseClient.java#L95) → 原应用 [history](../agent-learning/src/main/java/com/ai/agentlearning/controller/QuestionController.java#L82) → [getHistory](../agent-learning/src/main/java/com/ai/agentlearning/service/impl/ConversationServiceImpl.java#L528) | 校验 sessionId、turnId、attemptNo、user / assistant 顺序和原文。读回缺失或不匹配时保留回答，跳过判分并返回 UNKNOWN |
 | 8 | [grade](src/main/java/com/ai/aqp/grader/AnswerTextGrader.java#L19) → [finish](src/main/java/com/ai/aqp/service/impl/ExecutionServiceImpl.java#L35) → [detail](src/main/java/com/ai/aqp/service/impl/RunServiceImpl.java#L73) → [renderReport](src/main/resources/static/workbench.js#L210) | 确认 `trial.status=DONE` 与 `result.verdict=PASS`。改成必含「不会出现」再跑得到 FAIL。清空两组词再跑得到 UNKNOWN |
 
 调试时注意时限。HTTP 执行任务最多等待 95 秒，后台还会检查运行超过 150 秒的失联记录。长时间挂起某一进程可能触发超时。
@@ -135,7 +135,7 @@ sequenceDiagram
 | 单题、选题、全部、日常回归 | [运行入口](src/main/resources/static/workbench.js#L158) | 统一走 POST /runs/plan 和 POST /runs。日常回归携带 snapshotId，服务端核对整个题目列表 |
 | 查看历史与进度 | [route](src/main/resources/static/workbench.js#L256) | GET /runs 取最近 50 批。GET /runs/{id} 取详情，活动批次约每 800 毫秒轮询一次 |
 | 执行详情 | [showEvidence](src/main/resources/static/workbench.js#L328) | GET /trials/{id}/evidence → [evidence](src/main/java/com/ai/aqp/service/impl/RunServiceImpl.java#L83)，读取这一项的问答、规则结果和 Trace 引用 |
-| 查看单轮诊断 | [renderResult](src/main/resources/static/workbench.js#L180) | 构建和端口匹配且有 Trace 时，跳到原 [monitor.js 的 selectTurn](../src/main/resources/static/monitor.js#L426)，按 turnId 和 attemptNo 找到原 [DiagnosticController](../src/main/java/com/ai/agentlearning/controller/DiagnosticController.java#L43) 中的执行记录 |
+| 查看单轮诊断 | [renderResult](src/main/resources/static/workbench.js#L180) | 构建和端口匹配且有 Trace 时，跳到原 [monitor.js 的 selectTurn](../agent-learning/src/main/resources/static/monitor.js#L426)，按 turnId 和 attemptNo 找到原 [DiagnosticController](../agent-learning/src/main/java/com/ai/agentlearning/controller/DiagnosticController.java#L43) 中的执行记录 |
 | 取消 | [取消按钮](src/main/resources/static/workbench.js#L384) | POST /runs/{id}:cancel → [cancel](src/main/java/com/ai/aqp/service/impl/RunServiceImpl.java#L89)，仅取消排队项，已发出的请求继续收尾 |
 | 整批重跑、复测失败与错误 | [again 和 retry](src/main/resources/static/workbench.js#L392) | 再走预检和提交。整批重跑复制原题和重复次数，失败复测带 parentId、sourceTrials。服务端校验原批已结束、执行归属、原修订和 FAIL / ERROR 范围 |
 
@@ -272,10 +272,10 @@ ORDER BY position_no;
 | [AskSseClientTest](src/test/java/com/ai/aqp/client/AskSseClientTest.java) | 心跳和分帧、非法与截断流、同一尝试的原文核验 |
 | [AnswerTextGraderTest](src/test/java/com/ai/aqp/grader/AnswerTextGraderTest.java) | 文本命中位置、缺失规则、空白回答、通过与失败 |
 | [RunWorkerTest](src/test/java/com/ai/aqp/runner/RunWorkerTest.java) | 未核验回答、失联不补发、晚到回包不重复计数 |
-| [verify_aqp.py](../scripts/verify_aqp.py#L27) | check_build_baseline 比对两个 POM 的公共依赖声明和版本属性。check 使用临时 MySQL 和双实例验证认证、修订、计划、并发提交、指标、取消与诊断 |
-| [事务故障验收](../scripts/verify_aqp.py#L188) | check_transactions 仅在临时库制造第二条明细唯一键冲突，断言两张表行数都不变。模拟超过 150 秒的在途记录，核对 ERROR 和 CANCELLED |
-| [浏览器验收](../scripts/verify_aqp.py#L226) | browser 操作单题、保存、选题批测、全部运行、刷新、诊断、复测、日常回归、整批重跑和历史，在 1440、1280、1024、390 像素宽度检查横向溢出 |
-| [升级验收](../scripts/verify_aqp.py#L68) | seed_legacy 由旧 JAR 写入，verify_upgrade 在新实例逐项对照旧修订、题集、预检、提交、报告、证据及整批重跑预检 |
+| [verify_aqp.py](scripts/legacy/verify_aqp.py#L27) | check_build_baseline 比对两个 POM 的公共依赖声明和版本属性。check 使用临时 MySQL 和双实例验证认证、修订、计划、并发提交、指标、取消与诊断 |
+| [事务故障验收](scripts/legacy/verify_aqp.py#L188) | check_transactions 仅在临时库制造第二条明细唯一键冲突，断言两张表行数都不变。模拟超过 150 秒的在途记录，核对 ERROR 和 CANCELLED |
+| [浏览器验收](scripts/legacy/verify_aqp.py#L226) | browser 操作单题、保存、选题批测、全部运行、刷新、诊断、复测、日常回归、整批重跑和历史，在 1440、1280、1024、390 像素宽度检查横向溢出 |
+| [升级验收](scripts/legacy/verify_aqp.py#L68) | seed_legacy 由旧 JAR 写入，verify_upgrade 在新实例逐项对照旧修订、题集、预检、提交、报告、证据及整批重跑预检 |
 
 ### 复跑步骤
 
@@ -283,13 +283,13 @@ ORDER BY position_no;
 
 ```bash
 mvn package
-mvn -f aqp-control/pom.xml clean package
-python3 -B scripts/verify_aqp.py
+mvn -f pom.xml clean package
+python3 -B scripts/legacy/verify_aqp.py
 # 有旧版 JAR 时，将 LEGACY_AQP_JAR 指向其绝对路径
-python3 -B scripts/verify_aqp.py --legacy-jar "$LEGACY_AQP_JAR"
+python3 -B scripts/legacy/verify_aqp.py --legacy-jar "$LEGACY_AQP_JAR"
 ```
 
-第一阶段本机验收通过主工程 175 个测试、独立评测工程 14 个测试。空库和旧版写入后启动新版两种联调路径均通过。验收运行真实 Agent 应用与两个评测进程，使用临时 MySQL、Redis、[本机模型和知识服务桩](../scripts/verify_diagnostics.py)，结束后清理临时环境。截图位于 `aqp-control/target/workbench.png` 和 `mobile.png`，下次 clean 会清除。
+第一阶段本机验收通过主工程 175 个测试、独立评测工程 14 个测试。空库和旧版写入后启动新版两种联调路径均通过。验收运行真实 Agent 应用与两个评测进程，使用临时 MySQL、Redis、[本机模型和知识服务桩](../agent-learning/scripts/verify_diagnostics.py)，结束后清理临时环境。截图位于 `target/workbench.png` 和 `mobile.png`，下次 clean 会清除。
 
 ### 已有本机环境切换
 

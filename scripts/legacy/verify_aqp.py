@@ -1,4 +1,4 @@
-"""Local-only end-to-end checks. Build both jars before running from the repository root."""
+"""历史协议联调脚本，含模拟依赖，不用于真实验收。"""
 import argparse
 import base64
 import concurrent.futures
@@ -17,12 +17,18 @@ import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
+# 仅历史工具需要被测工程的开发辅助脚本，真实验收和运行服务均不导入这些模块。
+import sys
+CONTROL = Path(__file__).resolve().parents[2]
+AGENT = Path(os.environ.get('AGENT_PROJECT',CONTROL.parent/'agent-learning')).expanduser().resolve()
+sys.path.extend([str(CONTROL/'scripts'),str(AGENT/'scripts')])
+
 from e2e_turn_requests import eventually, port, process, start_app
 from verify_diagnostics import SECRET, Stub, api
 
 PASSWORD = uuid.uuid4().hex
 REVIEWER = uuid.uuid4().hex
-OUT = Path('aqp-control/target')
+OUT = CONTROL / 'target'
 
 
 class QualityStub(Stub):
@@ -95,7 +101,7 @@ def check_build_baseline():
         assert all(versions), path
         return versions, {name: artifacts[name] for name in common}
 
-    assert baseline('pom.xml') == baseline('aqp-control/pom.xml'), '评测工程与主工程技术基线不一致'
+    assert baseline(AGENT / 'pom.xml') == baseline(CONTROL / 'pom.xml'), '评测工程与主工程技术基线不一致'
 
 
 # 使用指定角色访问本机评测服务，可省略鉴权或写请求头以验证拒绝路径。
