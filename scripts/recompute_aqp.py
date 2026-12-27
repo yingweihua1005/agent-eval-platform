@@ -9,6 +9,7 @@ from statistics import mean
 
 # 仅用导出明细复算结论、纳入范围与指标值，按口径版本重建全部可用指标。
 def verify_report(report):
+    """用原始试次和冻结配置独立复算报告，任何口径不符都终止验收。"""
     detail = report['detail']
     rows = detail['trials']
     request = detail['run']['plan']['request']
@@ -17,6 +18,7 @@ def verify_report(report):
     ids = [t['id'] for t in rows]
     # 将首个不一致项写入异常，避免继续输出误导性的复算结果。
     def check(ok, name):
+        """给首个不一致的检查项标明名称，防止跳过错误继续汇总。"""
         if not ok:
             raise ValueError('报告复算不一致 · '+name)
     check(len(set(ids)) == len(ids) == len(request['items'])*request['repeats'], '试次总数')

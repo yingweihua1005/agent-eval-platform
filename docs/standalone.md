@@ -70,13 +70,17 @@ python3 -B scripts/accept_assets.py
 python3 -B scripts/accept_versions.py
 python3 -B scripts/accept_controls.py
 python3 -B scripts/accept_closure.py
+python3 -B scripts/accept_retrieval.py
 python3 -B scripts/audit_live.py
+python3 -B scripts/accept_online.py
 ~~~
 
 - assets 检查数据为空，录入、JSONL 导入、JSON 导出、去重、双账号审核、冻结、金标及原回归。核对状态和真实账单后继续。
 - versions 在真实界面登记、冻结、预检、运行、查看并下载。用真实裁判账单构造求和题。没有两份账单时停止，不能填示例数值。
 - controls 检查越界操作、版本冲突、诊断和定位、旧入口双侧取消、真实重判与指标分页。取消仍须核对在途费用。
 - closure 按实际业务失败建单、连续单项复现、换集派生、验证拒绝旧版、选版复验和全量。仅专用隔离库的完整通过报告会使用审核身份转待观察。阻断时停下分析。只有在人工确认需核对波动、属于其他保护项阻断时，才能显式调用 accept_closure.py --recheck 另跑一次。前次记录保留，范围和版本须相同，顺序变化单列。
+- accept_retrieval 需额外设置 AQP_KB_GOLD_FILE 指向获授权的知识库原始 gold_cases.jsonl，读取 kb-aft-arbitration-003 标注，核查退回、再审和检索指标。
+- accept_online 只允许在独占服务及唯一授权账号上使用。另需注入 AQP_AGENT_USER、AQP_AGENT_PASSWORD、真实业务问题 AQP_REVIEW_QUESTION 和显式开关 AQP_DEDICATED_CAPTURE=yes。发送普通问答，经策略交换和在线裁判后核对实际轮次。脚本会临时将专用账号采样从 0 调到 100%，在 finally 恢复，最后做浏览器核对。如进程中断，先检查「线上质检」策略及受测端确认版本，必要时恢复到 0%，不得直接重跑。
 - audit_live 核对每批的 21 项口径、每对变化、另一控制实例的结果与可信轮次。脚本只读真实业务数据，指标读取会按服务设计触发归档。它不能证明未配置的生产账本有效。离线可分别执行 python3 -B scripts/recompute_aqp.py 单批报告.json 与 python3 -B scripts/recompute_duel.py 对比报告.json。
 
 ## 5　数据保护
