@@ -1,4 +1,4 @@
-# Agent 评测工作台第一阶段技术实现与源码导读
+# Agent 评测平台第一阶段技术实现与源码导读
 
 > 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
 
@@ -10,7 +10,7 @@
 
 ## 1. 代码在何处，怎样在 IDEA 打开
 
-在 IDEA 中分别打开 aqp-control 和 agent-learning 的 POM，均选 JDK 21。评测入口 [AqpApplication](src/main/java/com/ai/aqp/AqpApplication.java) 可单独打包。下文指向被测端的源码链接仅用于平级检出后的代码导读。
+在 IDEA 中分别打开 agent-eval-platform 和 agent-learning 的 POM，均选 JDK 21。评测入口 [AqpApplication](src/main/java/com/ai/aqp/AqpApplication.java) 可单独打包。下文指向被测端的源码链接仅用于平级检出后的代码导读。
 
 ### 原应用已有的接入点
 

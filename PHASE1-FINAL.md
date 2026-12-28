@@ -2,7 +2,7 @@
 
 > 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
 
-本轮覆盖独立控制端 aqp-control 和 Agent 的取证通道。依赖关系、账号和启停流程沿用[真实环境手册](PHASE1-LIVE.md)，功能定义见[最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)。以下描述本版可执行范围。模型的结论仍需抽样校准，业务系统的写入结果必须单独核验。
+本轮覆盖独立控制端 agent-eval-platform 和 Agent 的取证通道。依赖关系、账号和启停流程沿用[真实环境手册](PHASE1-LIVE.md)，功能定义见[最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)。以下描述本版可执行范围。模型的结论仍需抽样校准，业务系统的写入结果必须单独核验。
 
 ## 1　从空项目到复测
 

@@ -443,7 +443,7 @@ async function render(){
         html=runPage(c);
     }else html=({__proto__:null,review:()=>bank(true),history:historyPage,import:imports}[route]||(['DATA','GOLD','REGRESSION'].includes(route)?()=>groups(route):bank))();
     $('page').innerHTML=html;
-    document.title=($('page').querySelector('h1')?.textContent||'工作台')+' · AgentScope';
+    document.title=($('page').querySelector('h1')?.textContent||'评测中心')+' · Agent 评测平台';
 }
 
 

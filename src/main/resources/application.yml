@@ -17,7 +17,7 @@ spring:
       pool:
         size: 4
   application:
-    name: aqp-control
+    name: agent-eval-platform
   datasource:
     url: jdbc:mysql://127.0.0.1:${AQP_DB_PORT:3306}/aqp_control?serverTimezone=UTC
     username: ${AQP_DB_USER:aqp}

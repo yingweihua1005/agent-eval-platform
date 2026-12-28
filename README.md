@@ -1,4 +1,6 @@
-# Agent 评测工作台 · 本机开发版
+# Agent 评测平台 · 本机开发版
+
+工程名为 `agent-eval-platform`。为兼容已有部署，继续使用 `AQP_*` 环境变量、`aqp_control` 数据库和 `/aqp/v1` 接口前缀。
 
 **独立部署**　[启动、接口协议、数据保护及真实验收](docs/standalone.md) · [本次迁移验收记录](docs/split-acceptance.md) · [环境模板](.env.example)
 
@@ -28,7 +30,7 @@ mvn -DskipTests package
 
 1. 单独准备名为 aqp_control 的空 MySQL 库，使用仅有该库迁移和读写权限的专用账号。Flyway 会自动创建并升级评测专用表。不要和问答应用共用 schema。
 2. 在隔离测试 Agent 的现有启动环境增加 `AQP_PORT=8091`，即可从聊天页和监控页跳转。不开启入口也可直接访问工作台。若需要单轮诊断，按[原平台说明](../agent-learning/README.md#监控面板与单轮诊断)启用诊断。
-3. 在独立终端按下表设置评测服务变量，然后从仓库根目录运行 `java -jar target/aqp-control-0.1.0-SNAPSHOT.jar`，打开 [评测工作台](http://127.0.0.1:8091/)。编辑账号为 evaluator，审核账号为 reviewer。
+3. 在独立终端按下表设置评测服务变量，然后从仓库根目录运行 `java -jar target/agent-eval-platform-0.1.0-SNAPSHOT.jar`，打开 [Agent 评测平台](http://127.0.0.1:8091/)。编辑账号为 evaluator，审核账号为 reviewer。
 
 | 环境变量 | 取值 |
 |---|---|

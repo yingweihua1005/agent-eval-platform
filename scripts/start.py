@@ -55,7 +55,7 @@ def main():
     parser.add_argument('--env',type=Path,help='本地私有配置路径，每行 KEY=原值，不使用 shell 引号')
     parser.add_argument('--check',action='store_true',help='只校验静态启动条件')
     args = parser.parse_args()
-    jars = list((ROOT/'target').glob('aqp-control-*.jar'))
+    jars = list((ROOT/'target').glob('agent-eval-platform-*.jar'))
     if len(jars)!=1:
         sys.exit('请先打包并保证 target 中仅有一个评测服务 JAR')
     values = settings(args.env)

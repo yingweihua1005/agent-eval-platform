@@ -509,11 +509,11 @@ def browser(a,agent):
         original_ctx=chrome.new_context(http_credentials=dict(username='demo.one',password=SECRET))
         root=original_ctx.new_page()
         root.goto('http://127.0.0.1:'+str(agent)+'/monitor.html')
-        expect(root.get_by_text('评测工作台 ↗')).to_be_visible()
+        expect(root.get_by_text('Agent 评测平台 ↗')).to_be_visible()
         root.goto(links[0])
         expect(root.locator('#attempt')).to_be_visible()
         root.goto('http://127.0.0.1:'+str(agent)+'/')
-        expect(root.get_by_text('评测工作台 ↗')).to_be_visible()
+        expect(root.get_by_text('Agent 评测平台 ↗')).to_be_visible()
         try:
             quality_workflow(a,agent,page,expect)
             assert not errors, errors
@@ -575,7 +575,7 @@ def main():
             raise
         subprocess.run(sql+['-e',"CREATE DATABASE aqp_control; CREATE USER 'aqp'@'127.0.0.1' IDENTIFIED BY 'fixture-only'; "
                             "GRANT ALL ON aqp_control.* TO 'aqp'@'127.0.0.1';"],check=True)
-        jar=next(OUT.glob('aqp-control-*.jar'))
+        jar=next(OUT.glob('agent-eval-platform-*.jar'))
         logs=[]
         try:
             item = dict(caseId=None, revision=0, spec=dict(question='你好', must=['测试回答'], forbid=['已撤销']))
@@ -630,7 +630,7 @@ def main():
                 browser(a,agent)
             if args.preview:
                 print(f'评测中心 http://127.0.0.1:{a}/studio.html  独立审核 reviewer  口令 {REVIEWER}')
-                print(f'临时评测工作台 http://127.0.0.1:{a}/  账号 evaluator  口令 {PASSWORD}')
+                print(f'临时 Agent 评测平台 http://127.0.0.1:{a}/  账号 evaluator  口令 {PASSWORD}')
                 print(f'临时 Agent http://127.0.0.1:{agent}/  账号 demo.one  口令 {SECRET}')
                 input('正在使用本机测试模型和临时数据库。按 Enter 停止并清理本次测试环境。')
         except Exception:

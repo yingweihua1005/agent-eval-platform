@@ -4,7 +4,7 @@
 
 > 本文记录前一轮实现。当前判分版本、回执、V9 迁移和指标口径见[最终整改技术手册](PHASE1-FINAL.md)。
 
-适用 [最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)。评测中心使用独立的 aqp-control 仓库，独立编译、独立控制库。Agent 只接收用户问题和请求编号，不接收标准答案。生产发布、观察与关单仍由外部授权流程负责。新规则优先于旧演示手册。
+适用 [最终实现基线](docs/evaluation-review/v2.2/08-implementation-baseline.html)。评测中心使用独立的 agent-eval-platform 仓库，独立编译、独立控制库。Agent 只接收用户问题和请求编号，不接收标准答案。生产发布、观察与关单仍由外部授权流程负责。新规则优先于旧演示手册。
 
 ## 1　运行和升级
 
@@ -17,7 +17,7 @@ export AQP_BUILD="$(shasum -a 256 target/agent-learning-0.1.0-SNAPSHOT.jar | awk
 ```
 
 4. Agent 开启 AGENT_DIAGNOSTICS_ENABLED、AGENT_KNOWLEDGE_ENABLED，配置 AGENT_KNOWLEDGE_URL、KB_CS_KEY、KB_CS_SECRET。AQP_REVIEW_USERS 填 Agent 实际解析后的用户标识，本次隔离账号对应 ltm- 前缀。AQP_PORT 指向控制端。控制端设置 AQP_AGENT_PORT、AQP_AGENT_USER、AQP_AGENT_PASSWORD、AQP_PASSWORD、AQP_REVIEWER_PASSWORD 和独立控制库配置。裁判用 AQP_JUDGE_URL、AQP_JUDGE_MODEL、AQP_JUDGE_KEY，实测使用 DeepSeek 官方 chat/completions 与 deepseek-flash。不要启用 AQP_SIMULATION。
-5. 两个终端分别运行 `java -jar target/agent-learning-0.1.0-SNAPSHOT.jar` 和 `java -jar target/aqp-control-0.1.0-SNAPSHOT.jar`。只在隔离回环环境启动。双实例验证时同构建实例使用相同控制库、账号、通道、目标和策略，监听不同端口。迁移发布时先停止旧队列，避免多个目标同时接管在线抽样。工作台为 /studio.html，旧首页保留快速测试和在线质检入口。
+5. 两个终端分别运行 `java -jar target/agent-learning-0.1.0-SNAPSHOT.jar` 和 `java -jar target/agent-eval-platform-0.1.0-SNAPSHOT.jar`。只在隔离回环环境启动。双实例验证时同构建实例使用相同控制库、账号、通道、目标和策略，监听不同端口。迁移发布时先停止旧队列，避免多个目标同时接管在线抽样。工作台为 /studio.html，旧首页保留快速测试和在线质检入口。
 6. 空库先看 /aqp/v1/workflow、/aqp/v1/runs、/aqp/v1/workflow/issues，确认没有资产和历史结果。手填原题、导入文件、送审、切换 reviewer、审核、冻结，先运行单题再执行全量。第一份导出的 JSON 必须有 trace.source 为 ISOLATED，模型题有 review.model、判据及 billing。未核验的历史批次仍能浏览和分析。
 
 ## 2　代码位置与调用约定

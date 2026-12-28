@@ -14,7 +14,7 @@ field('login').onsubmit=async event=>{
         else if (location.pathname==='/' || location.pathname==='/studio.html') location.reload();
         else location.replace('/'+location.hash);
     } catch {
-        field('error').textContent='登录失败，请核对账号和本次工作台口令。';
+        field('error').textContent='登录失败，请核对账号和本次评测平台口令。';
         field('password').select();
     } finally {field('enter').disabled=false;}
 };

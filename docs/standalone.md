@@ -1,13 +1,13 @@
-# aqp-control 独立工程技术手册
+# Agent 评测平台独立部署手册
 
-[工作台首页](../README.md) · [V2.2 需求](evaluation-review/v2.2/01-requirements.html) · [功能清单](evaluation-review/v2.2/03-feature-list.html) · [交互样稿](evaluation-review/v2.2/05-ui-design.html) · [最终实现基线](evaluation-review/v2.2/08-implementation-baseline.html) · [本次实测](split-acceptance.md)
+[平台首页](../README.md) · [V2.2 需求](evaluation-review/v2.2/01-requirements.html) · [功能清单](evaluation-review/v2.2/03-feature-list.html) · [交互样稿](evaluation-review/v2.2/05-ui-design.html) · [最终实现基线](evaluation-review/v2.2/08-implementation-baseline.html) · [本次实测](split-acceptance.md)
 
 ## 1　交付边界
 
 | 工作 | 独立后的落点 |
 |---|---|
 | 工程目录 | WorkBuddy 下两个平级目录。各有 pom.xml、src、独立 JAR。IDEA 直接分别打开根目录。 |
-| 版本管理 | aqp-control 独立 .git，main 保存可交付版本，feature/standalone 保留拆分开发记录。没有子模块、工作树共享或远端推送。 |
+| 版本管理 | agent-eval-platform 独立 .git，main 保存可交付版本，feature/standalone 保留拆分开发记录。没有子模块、工作树共享或远端推送。 |
 | 规范 | [开发规则](../AGENTS.md)。JDK 21、Spring Boot 3.5.16、MyBatis-Plus 3.5.18、Flyway、MySQL、Actuator、Lombok。业务依赖保持原样。 |
 | 配置 | [模板](../.env.example) 和 [启动器](../scripts/start.py)。控制身份、裁判、数据库与目标端口分别配置，不自动读取其他仓库的 .env。 |
 | 脚本 | scripts 放真实验收、启动与复算。scripts/legacy 保留历史测试，解析可选 AGENT_PROJECT 以查找旧辅助脚本。其内含模拟依赖，禁止将其结果用于真实验收。 |
@@ -19,7 +19,7 @@
 
 ## 2　独立构建与启动
 
-在 aqp-control 根目录执行。需要有兼容的 JDK 21 和 Maven。若本机已有全部依赖，可额外使用 Maven 离线参数 -o。
+在 agent-eval-platform 根目录执行。需要有兼容的 JDK 21 和 Maven。若本机已有全部依赖，可额外使用 Maven 离线参数 -o。
 
 ~~~bash
 mvn -DskipTests package
