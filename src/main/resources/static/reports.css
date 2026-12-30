@@ -1,0 +1,26 @@
+/* 批次页与报告使用一致的数字列和颜色，在窄屏按阅读顺序折行。 */
+#side{margin-top:19px}
+#side a{height:46px;margin-bottom:5px}
+.batch-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:18px}
+.batch-filters label{margin:0;min-width:120px}
+.batch-filters label:first-child{flex:1;min-width:min(220px,100%)}
+.batch-filters button{min-height:37px}
+.batch-list td{vertical-align:middle}
+.batch-list .clip{max-width:245px}
+.batch-list .tbl{margin:14px 0 18px}
+.ratecell{min-width:82px}
+.ratecell progress{height:7px;width:84px;display:block;accent-color:#177256;margin-top:5px}
+.ratecell progress.coverage{accent-color:#2365c1}
+.report-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+.report-kpis button{background:#f5f8fd;color:#3e5777;border:1px solid transparent;padding:14px;text-align:left;white-space:normal;line-height:1.5;height:auto}
+.report-kpis button:hover,.report-kpis button:focus-visible{border-color:#8eaff1;background:#edf4ff}
+.report-kpis strong{display:block;font-size:24px;color:#142c4f;margin:4px 0}
+.report-kpis small{font-weight:400}
+.report-kpis [data-id=FAIL] strong,.report-kpis [data-id=ERROR] strong{color:#ac372d}
+.conclusion h3{font-size:14px;margin:18px 0 8px}
+.conclusion p{margin:6px 0;overflow-wrap:anywhere}
+.conclusion details{margin-top:12px}
+#trialDetails{scroll-margin-top:76px}
+#trialCount{margin-left:10px;color:#556b8c;font-size:13px}
+@media(max-width:1150px){.report-kpis{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){.report-kpis{grid-template-columns:repeat(2,1fr)}.batch-filters label{flex:1}.report-kpis button{padding:9px}.report-kpis strong{font-size:21px}}

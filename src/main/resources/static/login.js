@@ -10,8 +10,8 @@ field('login').onsubmit=async event=>{
         const auth=btoa(field('account').value+':'+field('password').value);
         const res=await fetch('/auth/login',{method:'POST',headers:{Authorization:'Basic '+auth,'X-AQP':'1'}});
         if (!res.ok) throw Error();
-        if (field('account').value==='reviewer' && location.pathname!=='/studio.html') location.replace('/studio.html#review');
-        else if (location.pathname==='/' || location.pathname==='/studio.html') location.reload();
+        // 旧报告链接登录后仍然打开对应对象，账号权限由后端校验。
+        if(location.pathname==='/') location.reload();
         else location.replace('/'+location.hash);
     } catch {
         field('error').textContent='登录失败，请核对账号和本次评测平台口令。';

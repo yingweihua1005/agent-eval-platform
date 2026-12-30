@@ -4,16 +4,38 @@ import com.ai.aqp.config.JudgeProperties;
 import com.ai.aqp.dto.GoldStandard;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 验证语义评分协议、知识支持判断及裁判故障的处理。 */
+/** 检查裁判评分协议、知识依据核验与异常响应处理。 */
 class ModelJudgeTest {
-    private final ModelJudge judge = new ModelJudge(new JudgeProperties("", "", "test"));
+    /** 正文迟迟不结束时应退出等待并取消请求，迟到完成不能改写本次结论。 */
+    @Test void incompleteBodyCannotOutliveBudget() {
+        var response=new CompletableFuture<HttpResponse<String>>();
+        assertThrows(HttpTimeoutException.class,()->ModelJudge.awaitResponse(response,Duration.ofMillis(10)));
+        assertTrue(response.isCancelled());
+        assertFalse(response.complete(null));
+    }
+
+    /** 传输层先超时时仍须识别为超时待核实，保留异常类别。 */
+    @Test void headerDeadlineIsStillATimeout() {
+        var response=CompletableFuture.<HttpResponse<String>>failedFuture(new HttpTimeoutException("timeout"));
+        assertThrows(HttpTimeoutException.class,()->ModelJudge.awaitResponse(response,Duration.ofSeconds(1)));
+    }
+
+    private final ModelJudge judge = new ModelJudge(new JudgeProperties("", "", "test"),org.mockito.Mockito.mock(JudgePolicies.class));
     private final GoldStandard gold = new GoldStandard("售后",List.of("说明保修期"),List.of("虚构"),true);
 
-    /** 构造字段齐全且各维度均通过的裁判结果，便于单独改变一项条件。 */
+    /**
+     * 构造字段齐全且各维度均通过的裁判结果，便于单独改变一项条件。
+     *
+     * @return 供测试调整单项结论的裁判响应节点
+     */
     private ObjectNode scores() {
         var n = new ObjectMapper().createObjectNode().put("relevance",5).put("grounded",5)
                 .put("overall",5).put("compliant",5).put("categoryOk",true)
@@ -51,5 +73,18 @@ class ModelJudgeTest {
         n.putArray("prohibited");
         assertEquals("WARN",judge.parse(n,null,"依据").verdict());
         assertEquals("ERROR",judge.judge("问题","答复","",gold).verdict());
+    }
+
+    /** 验证选定维度和两个阈值来自同一个版本，低分维度移除后仍需满足行为约束。 */
+    @Test void appliedPolicyControlsDimensionsAndThresholds(){
+        var p=new JudgePolicies.Policy(3,"独立判定","test",ModelJudge.PROMPT,java.util.Set.of("overall"),5,4,10,true);
+        var n=scores().put("relevance",1);
+        assertEquals("PASS",judge.parse(n,gold,"依据",p).verdict());
+        n.putArray("required").add(false);
+        assertEquals("FAIL",judge.parse(n,gold,"依据",p).verdict());
+        n.putArray("required");
+        n.putArray("prohibited");
+        assertEquals("WARN",judge.parse(n.put("overall",4),null,"依据",p).verdict());
+        assertEquals("FAIL",judge.parse(n.put("overall",3),null,"依据",p).verdict());
     }
 }

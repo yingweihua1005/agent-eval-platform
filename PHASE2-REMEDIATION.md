@@ -24,7 +24,7 @@
 |03 重复失败失联|repository/RunRepository.failureScope 查实验关系及批次父链。service/impl/ExecutionServiceImpl 与 repository/ProjectRepository 在试次完成事务中关联已有问题。|独立探索保留报告，用户确认后建单。派生重跑和原分支复现按同源或相同用例修订追加事件，重复归因不重复计数。探索结果不撤销候选。|
 |04 旧页单侧取消|RunRepository.cancellationScope 由任一侧批次反查实验。RunServiceImpl 在同一事务按 A、B 顺序停止队列，DuelService 与 workbench.js 复用该路径。|核对两端排队项终态、已开始项的时间。取消不撤回在途外部请求，仍可能计费。|
 |05 关窗后停止刷新|studio.js 在弹窗关闭和标签恢复时按当前任务、状态重取，路由序号过滤过期响应。|点击关闭、Esc 后继续观察请求，等待自动出现导出。|
-|06 缺少变更覆盖|service/impl/DuelCoverage 读取冻结判据。DuelService、DuelAnalysis、IssueService、ReportService 共用判定。duels.js、duels.css 显示缺口和补题入口。|比较仅金标题集和带真实工具断言的题集，预期覆盖与实际指标分母分列。|
+|06 缺少变更覆盖|service/impl/DuelCoverage 读取冻结判据。DuelService、DuelAnalysis、IssueService、ReportService 共用判定。duels.js、duels.css 显示缺口和补题入口。|比较仅包含金标用例的题集和带真实工具断言的题集，预期覆盖与实际指标分母分列。|
 |07 旧页重跑必失败|workbench.js 识别 comparison，替换单侧整批操作。duels.js 在两侧查找原试次，保留原始数组下标。|从 A、B 旧报告选一行，进入同一对，能回到全表。普通未绑定版本批次保留原重跑。|
 |08 候选侧无法诊断|controller/DuelController 与 DuelService.diagnostic 校验批次、试次和可信轨迹，FrozenTargets.accessible 核对实际端口与清单。|双侧链接应各自含真实轮次，漂移时只展示历史证据。诊断平台身份单独校验。|
 |09 重跑缺少父关系|dto/Duel.Request.parentId 关联原实验。DuelService.origin 区分原配置和派生，repository/LineageRepository.inheritMatching 绑定来源位置。|相同位置继承父试次，增加重复数只为新位置建根。预检和报告均显示变更与回溯入口。|

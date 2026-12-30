@@ -32,7 +32,7 @@ def diagnostics(browser):
         rid = z['job'][k]
         row = z[side]['detail']['trials'][0]
         page = login(browser,'report/'+rid)
-        click(page,'判据与轨迹')
+        click(page,'判定依据与执行详情')
         link = page.locator('dialog a[href*="monitor.html"]')
         expect(link).to_have_count(1)
         links[side] = link.get_attribute('href')

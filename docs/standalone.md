@@ -36,13 +36,13 @@ python3 -B scripts/start.py --env local/aqp.env --check
 python3 -B scripts/start.py --env local/aqp.env
 ~~~
 
-1. 新项目先建立独立 MySQL 8 schema aqp_control 和最小授权的专用用户。数据库主机限定本机，使用 AQP_DB_PORT、AQP_DB_USER、AQP_DB_PASSWORD。若要连接现有项目，复用原 schema 和原凭据，先做好备份。启动将由 Flyway 核对现有迁移。没有新增迁移，不允许清库初始化。每个项目用独立的控制库。
-2. AQP_PORT 为本服务端口。编辑身份 evaluator 和审核身份 reviewer 使用不同的高强度口令。AQP_AGENT_USER、AQP_AGENT_PASSWORD 是被测端身份，勿与工作台身份混用。
-3. 在 Agent 端按其运维手册配置模型、独立业务库和 Redis、知识服务、MCP、登录用户和 AGENT_DIAGNOSTICS_ENABLED。AQP_REVIEW_USERS 限制允许抽检的用户。可在 Agent 环境设置 AQP_PORT，仅用于展示工作台入口。主应用无需 Maven 安装评测工程。
+1. 新项目先建立独立 MySQL 8 数据库和最小授权的专用用户。将 `AQP_DB_NAME` 设为实际库名，模板使用 `agent_eval_platform`，未设置时沿用 `aqp_control`。数据库主机限定本机，使用 AQP_DB_PORT、AQP_DB_USER、AQP_DB_PASSWORD。若要连接现有项目，复用原 schema 和原凭据，先做好备份。启动时 Flyway 会执行待应用的迁移。升级前请阅读 [V12 字段映射与停服步骤](schema-v12.md)，不允许清库初始化。每个项目用独立的控制库。
+2. AQP_PORT 为本服务端口。个人身份由管理员在[系统管理](project-access.md)分配。供脚本使用的 evaluator 和 reviewer 沿用不同的高强度口令。AQP_AGENT_USER、AQP_AGENT_PASSWORD 是被测端身份，勿与工作台身份混用。
+3. 在 Agent 端按其运维手册配置模型、独立业务库和 Redis、知识服务、MCP、登录用户和 AGENT_DIAGNOSTICS_ENABLED。AQP_REVIEW_USERS 仅限制离线回归身份，在线账号由平台管理员在「线上质量 → 抽检策略」中按登录名授权。可在 Agent 环境设置 AQP_PORT，仅用于展示工作台入口。主应用无需 Maven 安装评测工程。
 4. AQP_ISOLATED_ENV、AQP_RECEIPT_KEY、AQP_CHANNEL_KEY 由两端共享，通道与回执分别用至少 32 字符的独立随机秘密。不得写入仓库、命令行参数、日志或报告。保留安全备份，轮换后须重新确认历史回执可核验范围。
 5. 在被测制品位置用 shasum -a 256 计算每个实际 Agent JAR 的完整摘要。AQP_BUILD 对应默认端口 AQP_AGENT_PORT 的制品，AQP_COMPARE_TARGETS 填额外端口和摘要，格式为 端口=64位小写摘要，逗号分隔。两个业务端分用独立会话库和 Redis。控制服务本身不用 Redis。诊断链接须另行登录 Agent。
 6. AQP_JUDGE_URL 为完整的 HTTPS 裁判接口，AQP_JUDGE_MODEL 为真实授权模型，AQP_JUDGE_KEY 仅注入控制进程。裁判按需收到脱敏题面、判据和证据。启动器要求完整真实配置。原有直接以 java -jar 启动和单靶场工作流保持兼容。
-7. 浏览器访问 http://127.0.0.1:8091/studio.html，替换为实际 AQP_PORT。进入「评测目标与版本」，登记授权端口，查看部署清单并冻结。若裁判不可达、清单漂移或签名失败，保留失败记录，排查依赖后按原条件另起任务。
+7. 浏览器访问 http://127.0.0.1:8091/，替换为实际 AQP_PORT。进入「评测目标与版本」，登记授权端口，查看部署清单并冻结。若裁判不可达、清单漂移或签名失败，保留失败记录，排查依赖后按原条件另起任务。
 
 ## 3　跨仓协议与兼容性
 
@@ -52,7 +52,7 @@ python3 -B scripts/start.py --env local/aqp.env
 | Agent 的 GET /api/evaluation/manifest | TargetFleet、AskSseClient、FrozenTargets 获取版本 | 在授权端口核对 Agent 身份、X-AQP-Channel、制品 SHA-256、隔离域和签名。manifest-v2 签名原文，execution-profile-v2 与 main-prompt-v1 负责配置及提示词版本。 |
 | Agent 的 POST /api/ask | AskSseClient 发起 SSE 请求，RunWorker 执行试次 | 题面和运行标识进入受测端，金标不发给受测 Agent。核验真实来源、轮次、构建、快照及 aqp-v2 回执。重放、异常、缺证必须单列。 |
 | Agent 的 GET /api/diagnostics/turns/{turnId} | 单轮诊断及报告取证 | 使用实际执行端口和试次。当前实例无法验签时只读已有历史。 |
-| Agent 的 POST /api/evaluation/exchange | QualityWorker 周期交换抽样策略与样本 | 仅授权测试范围。实验流量与在线真实用户反馈分开。 |
+| Agent 的 POST /api/evaluation/exchange | QualityWorker 周期交换抽样策略与样本 | 下发抽检和实验版本，重取未确认事件。平台事务提交后按事件编号确认。 |
 | DeepSeek 的 chat/completions | ModelJudge 接收结构化裁判结果 | 记录版本、账单请求、证据和原判。重判另存，不覆盖原判。 |
 
 控制端内部从 controller、dto 到 service/impl、repository、runner、client、grader 分层。浏览器使用同源会话。API 前缀 /aqp/v1，脚本使用独立身份和 X-AQP 写请求头。服务端生成冻结内容与摘要，提交带 Idempotency-Key。重试必须原键原参数。跨实例使用同一控制库、靶场配置与签名身份，不共享浏览器会话。详细字段见 [执行协议](../PHASE2.md) 和 [问题复验](../PHASE2-REMEDIATION.md)。
@@ -80,7 +80,7 @@ python3 -B scripts/accept_online.py
 - controls 检查越界操作、版本冲突、诊断和定位、旧入口双侧取消、真实重判与指标分页。取消仍须核对在途费用。
 - closure 按实际业务失败建单、连续单项复现、换集派生、验证拒绝旧版、选版复验和全量。仅专用隔离库的完整通过报告会使用审核身份转待观察。阻断时停下分析。只有在人工确认需核对波动、属于其他保护项阻断时，才能显式调用 accept_closure.py --recheck 另跑一次。前次记录保留，范围和版本须相同，顺序变化单列。
 - accept_retrieval 需额外设置 AQP_KB_GOLD_FILE 指向获授权的知识库原始 gold_cases.jsonl，读取 kb-aft-arbitration-003 标注，核查退回、再审和检索指标。
-- accept_online 只允许在独占服务及唯一授权账号上使用。另需注入 AQP_AGENT_USER、AQP_AGENT_PASSWORD、真实业务问题 AQP_REVIEW_QUESTION 和显式开关 AQP_DEDICATED_CAPTURE=yes。发送普通问答，经策略交换和在线裁判后核对实际轮次。脚本会临时将专用账号采样从 0 调到 100%，在 finally 恢复，最后做浏览器核对。如进程中断，先检查「线上质检」策略及受测端确认版本，必要时恢复到 0%，不得直接重跑。
+- accept_online 仅对独占服务、空抽检配置和专用登录名运行。提供 AQP_AGENT_USER、AQP_AGENT_PASSWORD、无敏感内容的 AQP_REVIEW_QUESTION、AQP_DEDICATED_CAPTURE=yes。管理员口令交互输入或通过 AQP_ADMIN_PASSWORD 注入，登录名通过 AQP_ADMIN_USER 指定。脚本发布至多一轮、五分钟有效的普通问答规则，在 finally 中按版本撤销，核实生效后做浏览器检查。进程被强行结束时请核对平台名单及实际同步状态。
 - audit_live 核对每批的 21 项口径、每对变化、另一控制实例的结果与可信轮次。脚本只读真实业务数据，指标读取会按服务设计触发归档。它不能证明未配置的生产账本有效。离线可分别执行 python3 -B scripts/recompute_aqp.py 单批报告.json 与 python3 -B scripts/recompute_duel.py 对比报告.json。
 
 ## 5　数据保护

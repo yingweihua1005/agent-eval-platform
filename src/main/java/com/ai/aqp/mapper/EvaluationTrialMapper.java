@@ -4,7 +4,7 @@ import com.ai.aqp.entity.EvaluationTrial;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 
-/** aqp_trial 的单表访问，状态流转由仓储显式加锁。 */
+/** 将评测试次实体映射到aqp_trial表，供执行队列读写。 */
 @Mapper
 public interface EvaluationTrialMapper extends BaseMapper<EvaluationTrial> {
 }

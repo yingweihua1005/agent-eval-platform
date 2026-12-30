@@ -85,11 +85,11 @@ def login(browser, route='', reviewer=False):
     """在独立上下文登录，编辑与复核不会共用会话。"""
     page = browser.new_page(viewport={'width':1500,'height':995})
     page.set_default_timeout(20000)
-    page.goto(ORIGIN+'/studio.html#'+route, wait_until='networkidle')
+    page.goto(ORIGIN+'/#'+(route or ('review' if reviewer else 'bank')), wait_until='networkidle')
     page.fill('#account','reviewer' if reviewer else 'evaluator')
     page.fill('#password', os.environ['AQP_REVIEWER_PASSWORD' if reviewer else 'AQP_PASSWORD'])
     page.click('#enter')
-    page.wait_for_function("account => document.getElementById('user')?.textContent.includes(account)",arg='reviewer' if reviewer else 'evaluator')
+    page.wait_for_function("account => document.getElementById('user')?.dataset.actor===account",arg='reviewer' if reviewer else 'evaluator')
     page.locator('main h1').first.wait_for()
     return page
 

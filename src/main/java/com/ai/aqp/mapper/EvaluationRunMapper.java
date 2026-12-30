@@ -4,7 +4,7 @@ import com.ai.aqp.entity.EvaluationRun;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 
-/** aqp_run 的单表访问，状态流转由仓储显式加锁。 */
+/** 将评测批次实体映射到aqp_run表，供批次仓储读写。 */
 @Mapper
 public interface EvaluationRunMapper extends BaseMapper<EvaluationRun> {
 }

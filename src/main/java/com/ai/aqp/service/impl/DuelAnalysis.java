@@ -8,12 +8,26 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.*;
 import static com.ai.aqp.exception.EvaluationException.conflict;
 
-/** 仅对服务端预配对的两批放开已声明变量。普通报告仍执行原有的严格可比性检查。 */
+/**
+ * 将两侧试次逐一配对，计算通过率变化、指标差异和按实体估计的效果区间。
+ *
+ * <p>仅对服务端预配对的两批放开已声明变量。普通报告仍执行原有的严格可比性检查。</p>
+ */
 final class DuelAnalysis {
-    /** 比较是纯计算，不写回原始评分。 */
+    /** 限制实例化，提供对两侧已生成报告的静态配对分析。 */
     private DuelAnalysis() {}
 
-    /** 逐侧核对版本、计划归属和冻结清单，防止任意历史报告被拼成实验。 */
+    /**
+     * 核验一侧报告与预注册版本和计划的归属。
+     *
+     * <p>逐侧核对版本、计划归属和冻结清单，防止任意历史报告被拼成实验。</p>
+     *
+     * @param job 已登记的对比实验
+     * @param v 该侧的冻结版本
+     * @param p 对应侧的运行计划
+     * @param side 实验中的基线侧或候选侧
+     * @throws com.ai.aqp.exception.EvaluationException 实验批次计划与对应的冻结目标不一致时
+     */
     private static void verify(Job job,Version v,RunPlan p,String side) {
         var arm=p.comparison();
         var fields=PlanCodec.decode(v.manifest(),JsonNode.class);
@@ -25,7 +39,15 @@ final class DuelAnalysis {
             throw conflict("配对计划与冻结目标不一致，禁止比较");
     }
 
-    /** 未完成、无效、不可判、失联和未验签均显示具体排除原因。 */
+    /**
+     * 确定试次无法纳入比较的原因。
+     *
+     * <p>未完成、无效、不可判、失联和未验签均显示具体排除原因。</p>
+     *
+     * @param p 对应侧的运行计划
+     * @param t 待检查的试次明细
+     * @return 首个排除原因，空字符串表示该侧试次可以参与配对
+     */
     private static String excluded(RunPlan p,TrialDetail t) {
         if(!"DONE".equals(t.status())||t.result()==null)return t.status();
         var r=t.result();
@@ -35,11 +57,22 @@ final class DuelAnalysis {
         return "";
     }
 
-    /** 指标只在版本、单位、逐对纳入位置与可判范围一致时给差值。 */
+    /**
+     * 汇总各项指标在基线与候选侧的变化。
+     *
+     * <p>指标只在版本、单位、逐对纳入位置与可判范围一致时给差值。</p>
+     *
+     * @param a 基线批次报告
+     * @param b 候选批次报告
+     * @param matches 逐个试次位置的配对结果
+     * @param complete 两侧是否已满足完整比较条件
+     * @return 各项指标在基线与候选侧的变化
+     */
     private static List<Delta> measures(Report a,Report b,List<Match> matches,boolean complete) {
         var result=new ArrayList<Delta>();
         for(var left:a.indicators()) {
             var right=b.indicators().stream().filter(m->m.id().equals(left.id())).findFirst().orElseThrow();
+            // 两侧试次编号不同，按配对位置检查是否同时纳入。即使样本数相同，位置不同也不能相减。
             Set<String> x=new HashSet<>(left.included()),y=new HashSet<>(right.included());
             String state="";
             Double delta=null;
@@ -50,6 +83,7 @@ final class DuelAnalysis {
             else if(matches.stream().anyMatch(t->x.contains(t.before())&&!t.reason().isEmpty()))state="含不可比试次";
             else {
                 delta=right.value()-left.value();
+                // 差值始终用候选减基线。M16 起的风险、耗时和成本指标越低越好，前面的质量指标越高越好。
                 boolean lower=left.id().compareTo("M16")>=0;
                 state=delta==0?"持平":(lower?delta<0:delta>0)?"改善":"退化";
             }
@@ -58,7 +92,14 @@ final class DuelAnalysis {
         return result;
     }
 
-    /** 显式标注同一实体的多道题合并。默认按用例归组，重复执行不增加实体数。 */
+    /**
+     * 确定用例所属的统计实体标识。
+     *
+     * <p>显式标注同一实体的多道题合并。默认按用例归组，重复执行不增加实体数。</p>
+     *
+     * @param item 评测用例及其修订信息
+     * @return 用例所属的统计实体标识
+     */
     private static String entity(CaseItem item) {
         var context=item.spec().context();
         if(context!=null && context.tags()!=null) {
@@ -71,11 +112,21 @@ final class DuelAnalysis {
         return "case:"+item.caseId();
     }
 
-    /** 同一实体内先平均配对差，再按完整实体等权估计。用有界变量的 Hoeffding 界，不做随机抽样。 */
+    /**
+     * 计算按完整实体等权估计的效果差与置信区间。
+     *
+     * <p>用有界变量的 Hoeffding 界，不做随机抽样。</p>
+     *
+     * @param matches 逐个试次位置的配对结果
+     * @param request 批次用例、重复次数和来源信息
+     * @param done 两侧批次是否均已结束
+     * @return 按完整实体等权估计的效果差与置信区间
+     */
     private static Interval interval(List<Match> matches,RunRequest request,boolean done) {
         var groups=new LinkedHashMap<String,IntSummaryStatistics>();
         var incomplete=new HashSet<String>();
         for(Match m:matches) {
+            // 把一基位置还原成题目下标。实体内先按位置平均恢复与新增失败的净变化，再给每个完整实体同等权重。
             var key=entity(request.items().get((m.position()-1)/request.repeats()));
             var stats=groups.computeIfAbsent(key,k->new IntSummaryStatistics());
             if(!m.reason().isEmpty())incomplete.add(key);
@@ -85,6 +136,7 @@ final class DuelAnalysis {
                 default -> 0;
             });
         }
+        // 实体内任一次比较缺少可信配对，就排除整个实体，避免只保留有利位置后再计算平均差值。
         var clean=groups.entrySet().stream().filter(e->!incomplete.contains(e.getKey()))
                 .mapToDouble(e->e.getValue().getAverage()).summaryStatistics();
         int n=(int)clean.getCount();
@@ -97,7 +149,22 @@ final class DuelAnalysis {
                 "Hoeffding 95% 保守区间，假定实体独立，仅描述完整实体");
     }
 
-    /** 按原题位置、修订和重复序号匹配，不能通过挪动或过滤失败试次提高通过率。 */
+    /**
+     * 对齐两侧报告并分析变化。
+     *
+     * <p>按原题位置、修订和重复序号匹配，不能通过挪动或过滤失败试次提高通过率。</p>
+     *
+     * @param job 已登记的对比实验
+     * @param left 基线冻结版本
+     * @param right 候选冻结版本
+     * @param changes 两个版本间的配置差异
+     * @param a 基线批次报告
+     * @param b 候选批次报告
+     * @param scope 本次比较的适用范围
+     * @param origin 实验来源
+     * @return 双版本配对明细、统计和差异
+     * @throws com.ai.aqp.exception.EvaluationException 两侧执行清单、裁判、实验变量不匹配，或试次位置与用例修订发生变化时
+     */
     static Analysis compare(Job job,Version left,Version right,List<Diff> changes,Report a,Report b,String scope,String origin) {
         var p=a.detail().run().plan();
         var q=b.detail().run().plan();
@@ -120,6 +187,7 @@ final class DuelAnalysis {
             if(x.position()!=i+1 || y.position()!=i+1 || !x.item().equals(y.item())
                     || !x.item().equals(p.request().items().get(i/repeats)))
                 throw conflict("配对位置或用例修订发生变化");
+            // 任一侧不可判都保留整对及排除原因，只有两侧都可判的位置才计入四种变化。
             String l=excluded(p,x),r=excluded(q,y);
             String reason=(l.isEmpty()?"":"基线 "+l)+(r.isEmpty()?"":" 候选 "+r);
             String change="不可比";
@@ -134,6 +202,7 @@ final class DuelAnalysis {
             matches.add(new Match(i+1,i%repeats+1,x.id(),y.id(),change,reason.strip()));
         }
         int count=win+loss+passed+failed;
+        // 取消意味着停止运行，但两批都为 DONE 才计算指标差值和实体区间。摘要通过率仍按当前可比位置统计。
         boolean done="DONE".equals(job.baseState())&&"DONE".equals(job.nextState());
         boolean terminal=List.of(job.baseState(),job.nextState()).stream().allMatch(s->Set.of("DONE","CANCELLED").contains(s));
         var warnings=new LinkedHashSet<String>();

@@ -7,11 +7,14 @@ import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** 评测批次，一次提交对应一条记录。 */
+/** 保存一次评测提交的冻结计划和批次执行状态。 */
 @Getter
 @Setter
 @TableName("aqp_run")
 public class EvaluationRun {
+
+    /** 本次实际提交人，历史记录没有作者时保留为空。 */
+    private String createdBy;
 
     /** 批次编号。 */
     @TableId(value = "run_id", type = IdType.INPUT)

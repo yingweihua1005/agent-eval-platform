@@ -1,12 +1,20 @@
-'use strict';
+import {goldFields,sameGold,populateGold,step,setupStudio,reviewHtml,renderOrigin,showOrigin,promoteTrial,showQuality,pauseQuality} from './quality.js';
+// 单页壳负责路由与登录。子树只容纳原快测和线上质检的输入、对话框及结果。
+const root=document.getElementById('quick').attachShadow({mode:'open'});
+root.append(document.getElementById('quickTemplate').content.cloneNode(true));
+export { $, root, esc, badge, short, names, api, fail, run, generation, target, bank, detail, chosen, editing,
+    currentItem, drawCases, updateButtons, statusOf, failed, openRun };
+// 更新题库时由所属模块写入，避免跨模块直接修改导入绑定。
+export function syncBank(items,clear=false){bank=items;if(clear)editing=null}
+
 // 按固定编号读取工作台控件。
-const $ = id => document.getElementById(id);
+const $ = id => root.getElementById(id);
 // 将用户问题、回答和服务消息转义后再插入模板。
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
     .replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const names = {PASS:'通过',FAIL:'失败',UNKNOWN:'待核实',ERROR:'执行错误',QUEUED:'排队中',RUNNING:'执行中',
+const names = {INCIDENT:'问答异常',PASS:'通过',FAIL:'失败',UNKNOWN:'暂时无法判断',ERROR:'执行错误',QUEUED:'排队中',RUNNING:'执行中',
     CANCELLING:'取消中',CANCELLED:'已取消',DONE:'已完成'};
-// 统一展示试次状态和判分结论。
+// 统一展示单次执行状态和判分结论。
 const badge = state => `<span class="badge ${esc(state)}">${esc(names[state] || state)}</span>`;
 // 缩短列表中的标识，接口请求仍使用完整编号。
 const short = id => esc(id.slice(0,8));
@@ -20,8 +28,9 @@ const notice = msg => {
 const fail = e => notice(e.message || '服务未连接，请重试');
 // 支持中英文逗号和换行，去空并按首次出现顺序去重。
 const words = value => [...new Set(value.split(/[,，\n]/).map(s=>s.trim()).filter(Boolean))];
-// 同时读取文本规则和当前模式开启的语义标准。
-const readSpec = () => ({...goldFields(),question:$('question').value.trim(),must:words($('must').value),forbid:words($('forbid').value)});
+// 同时读取关键词检查和当前模式开启的语义标准。
+// 快速编辑器未展示的维护信息和过程判据随原修订保留。
+const readSpec = () => ({...editing?.spec,gold:goldFields().gold,question:$('question').value.trim(),must:words($('must').value),forbid:words($('forbid').value)});
 // 比较当前编辑器支持的题面与判据，判断能否沿用原修订。
 const sameSpec = (a,b) => sameGold(a.gold,b.gold) && a.question===b.question && JSON.stringify(a.must)===JSON.stringify(b.must)
     && JSON.stringify(a.forbid)===JSON.stringify(b.forbid);
@@ -29,9 +38,9 @@ const sameSpec = (a,b) => sameGold(a.gold,b.gold) && a.question===b.question && 
 const temporary = spec => ({caseId:null,revision:0,spec});
 // 改过题目或规则但尚未保存时按临时题运行，避免把旧修订号写入新内容。
 const currentItem = () => editing && sameSpec(editing.spec,readSpec()) ? editing : temporary(readSpec());
-// 取消中的批次仍可能有已发出的试次，需继续轮询。
+// 取消中的批次仍可能有已发出的单次执行，需继续轮询。
 const inFlight = status => ['QUEUED','RUNNING','CANCELLING'].includes(status);
-// 试次完成前显示执行状态，完成后优先展示判分结果。
+// 单次执行完成前显示执行状态，完成后优先展示判分结果。
 const statusOf = t => t.result?.verdict || t.status;
 // 只将失败和执行错误列为部分复测候选。
 const failed = t => ['FAIL','ERROR'].includes(statusOf(t));
@@ -67,8 +76,9 @@ async function api(path, body, intent) {
 function updateButtons() {
     const locked = !!runningId || busy || !target;
     $('single').disabled=locked;
+    $('fillQuote').disabled=locked;
     $('goldRun').disabled=locked || !bank.some(i=>i.spec.gold);
-    $('goldRun').textContent='运行金标 · '+bank.filter(i=>i.spec.gold).length;
+    $('goldRun').textContent='运行标准答案 · '+bank.filter(i=>i.spec.gold).length;
     $('seed').disabled=busy || !target;
     $('save').disabled=busy || !target;
     $('all').disabled=locked || !bank.length;
@@ -77,7 +87,7 @@ function updateButtons() {
     $('all').textContent=`运行全部用例 · ${bank.length}`;
     $('selected').disabled=locked || !chosen.size;
     $('selected').textContent=`运行所选 · ${chosen.size}`;
-    document.querySelectorAll('[data-run]').forEach(b=>b.disabled=locked);
+    root.querySelectorAll('[data-run]').forEach(b=>b.disabled=locked);
     $('controls').hidden=$('test').hidden;
 }
 
@@ -91,6 +101,7 @@ function loadItem(item,focus=true) {
     $('forbid').value=item?.spec.forbid.join('，') || '';
     $('revision').textContent=editing ? `${editing.caseId.slice(0,8)} · 修订 ${editing.revision}` : '临时题';
     $('save').textContent=editing ? '保存新修订' : '保存到题库';
+    previewQuestion();
     if(focus) $('question').focus();
 }
 
@@ -106,7 +117,7 @@ function drawCases() {
     $('count').textContent=`${visible.length} / ${bank.length}`;
     $('cases').innerHTML=visible.map(({caseId:id,revision,spec})=>`<tr>
         <td><input type="checkbox" data-pick="${id}" aria-label="选择 ${esc(spec.question)}" ${chosen.has(id)?'checked':''}></td>
-        <td>${spec.gold?'<span class="badge gold">金标</span> ':''}${esc(spec.question)}</td><td>v${revision}</td><td>${esc([...(spec.gold?.required||[]),...spec.must].join('、')||'—')}</td>
+        <td>${spec.gold?'<span class="badge gold">标准答案</span> ':''}${esc(spec.question)}</td><td>v${revision}</td><td>${esc([...(spec.gold?.required||[]),...spec.must].join('、')||'—')}</td>
         <td>${esc([...(spec.gold?.prohibited||[]),...spec.forbid].join('、')||'—')}</td><td><button class="link" data-edit="${id}">载入</button>
         <button class="link" data-run="${id}">试跑</button></td></tr>`).join('') ||
         `<tr><td colspan="6">${bank.length?'没有匹配的用例':'填写上方问题并保存，即可勾选批量运行。'}</td></tr>`;
@@ -145,7 +156,7 @@ async function save() {
     finally {busy=false;updateButtons();}
 }
 
-// 刷新固定题集选项，供日常回归选择。
+// 刷新固定题集选项，供快速测试按单个题集复跑。
 function drawSuites() {
     $('daily').hidden=!suites.length;
     $('suite').replaceChildren(...suites.map(s=>new Option(
@@ -160,7 +171,7 @@ function openSuite(suite) {
     $('suiteItems').innerHTML=`<b>${esc(suite?.title||'确认选中的用例')} · ${freezing.length} 题</b>
         <p class="sub">保存时锁定题目和规则，之后的用例修改不会改变此题集。</p>`+
         freezing.map(i=>`<div class="check">${esc(i.spec.question)} · v${i.revision}
-            ${i.spec.gold?'<div class="sub">金标 · '+esc(i.spec.gold.category)+' · 应做到 '+esc(i.spec.gold.required.join(' / '))+' · 禁止 '+esc(i.spec.gold.prohibited.join(' / ')||'—')+'</div>':''}
+            ${i.spec.gold?'<div class="sub">标准答案 · '+esc(i.spec.gold.category)+' · 应做到 '+esc(i.spec.gold.required.join(' / '))+' · 禁止 '+esc(i.spec.gold.prohibited.join(' / ')||'—')+'</div>':''}
             <div class="sub">必含 ${esc(i.spec.must.join('、')||'—')}　禁用 ${esc(i.spec.forbid.join('、')||'—')}</div></div>`).join('');
     $('suiteError').textContent='';
     $('suiteTitle').value='';
@@ -187,7 +198,7 @@ $('suiteForm').onsubmit=async e=>{
     finally { $('confirmSuite').disabled=false; }
 };
 
-// 单题、选题、日常回归和复测共用预检与提交。预检本身不会调用 Agent。
+// 单题、选题、固定题集和复测共用运行前检查与提交。运行前检查本身不会调用 Agent。
 async function run(items, parent=null, repeats=Number($('repeats').value),sourceTrials=[],snapshotId=null) {
     if (busy || runningId || !target) return;
     if (items.length>500 && !parent) return notice('单任务最多 500 题，请分组运行');
@@ -200,7 +211,7 @@ async function run(items, parent=null, repeats=Number($('repeats').value),source
         const preview=await api('runs/plan',request);
         if (preview.plan.build!==target.build || preview.plan.agentPort!==target.agentPort)
             throw Error('执行目标已改变，请刷新确认');
-        if (preview.total>10 && !confirm(`将向本机靶场发起 ${preview.total} 次问答，确认运行？`)) return;
+        if (preview.total>1 && !confirm(`预计问答 ${preview.total} 次、裁判最多 ${items.filter(i=>i.spec.gold).length*repeats} 次，实际费用未知。确认运行？`)) return;
         // 响应丢失时保留原键，收到批次编号后才允许把下一次点击视为新运行。
         if (pending?.digest!==preview.planDigest) pending={digest:preview.planDigest,key:crypto.randomUUID()};
         const submitted=await api('runs',{request,planDigest:preview.planDigest},pending.key);
@@ -211,7 +222,7 @@ async function run(items, parent=null, repeats=Number($('repeats').value),source
     finally {busy=false;updateButtons();}
 }
 
-// 将上报的回答、规则检查、模型评审和诊断定位信息放在同一试次下。
+// 将上报的回答、规则检查、模型评审和诊断定位信息放在同一单次执行下。
 function renderResult(t) {
     const {spec}=t.item;
     const r=t.result;
@@ -224,7 +235,7 @@ function renderResult(t) {
         ${reviewHtml(r?.review,spec.gold)}
         <div class="meta sub">执行 ${short(t.id)} · ${t.elapsedMs==null?'未计时':t.elapsedMs+' ms'}
         ${trace?' · 第 '+trace.attemptNo+' 次尝试':''}</div>
-        <div class="actions">${r && r.verdict!=='PASS' && !spec.gold?'<button data-promote-trial="'+t.id+'">分析并转金标</button>':''}
+        <div class="actions">${r && r.verdict!=='PASS' && !spec.gold?'<button data-promote-trial="'+t.id+'">分析并转标准答案</button>':''}
         <button data-reload="${t.id}">载入本题</button>
         ${trace && canLocate?`<a href="http://127.0.0.1:${port}/monitor.html?turn=${encodeURIComponent(trace.turnId)}&amp;attempt=${trace.attemptNo}" rel="noreferrer" target="_blank">查看单轮诊断 ↗</a>`:
         '<small>没有可定位的本机诊断</small>'}</div>`;
@@ -245,7 +256,7 @@ function comparison() {
     return `与原批逐次对比 · 新增失败 ${regressions} · 转为通过 ${fixed} · 无法判定 ${missing}`;
 }
 
-// 分开展示执行进度和已返回的判分结果，刷新后尽量保留所选试次。
+// 分开展示执行进度和已返回的判分结果，刷新后尽量保留所选单次执行。
 function renderReport() {
     const {run:r,trials}=detail;
     const active=inFlight(r.status);
@@ -253,7 +264,7 @@ function renderReport() {
     const arm=r.plan.comparison;
     const pinned=arm||r.plan.request.versionId;
     const returned=trials.filter(t=>t.result);
-    // 仅按已返回试次计数，排队项不能提前算作通过。
+    // 仅按已返回单次执行计数，排队项不能提前算作通过。
     const count=s=>returned.filter(t=>statusOf(t)===s).length;
     const totals=['PASS','FAIL','ERROR','UNKNOWN'].map(k=>names[k]+' '+count(k)).join('　');
     const retry=trials.filter(failed);
@@ -273,8 +284,8 @@ function renderReport() {
     $('report').hidden=false;
     $('report').innerHTML=`<div class="bar"><h2>逐题报告</h2><div class="actions">
         ${r.plan.request.parentId?`<a href="#run/${r.plan.request.parentId}">原批 ${short(r.plan.request.parentId)}</a>`:''}
-        ${arm?`<a href="/studio.html#duels/${esc(arm.id)}/${esc(shown.id)}">双版本分析与重跑</a>`:''}
-        ${pinned?`<a href="/studio.html#report/${esc(r.id)}">原版本报告与诊断${retry.length?' · 复现失败':''}</a>`:r.status==='DONE'?`<button data-run id="again">整批重跑</button>
+        ${arm?`<a href="#duels/${esc(arm.id)}/${esc(shown.id)}">双版本分析与重跑</a>`:''}
+        ${pinned?`<a href="#report/${esc(r.id)}">原版本报告与诊断${retry.length?' · 复现失败':''}</a>`:r.status==='DONE'?`<button data-run id="again">整批重跑</button>
             ${retry.length?`<button class="primary" data-run id="retry">复测失败与错误 · ${retry.length} 项</button>`:''}`:''}
         <select id="filter" aria-label="判定筛选"><option value="">全部判定</option>${['PASS','FAIL','ERROR','UNKNOWN'].map(k=>`<option value="${k}">${names[k]}</option>`).join('')}</select>
         </div></div><div class="pad sub">${esc(r.plan.build)} · 每题 ${r.plan.request.repeats} 次 · ${new Date(r.created).toLocaleString()}
@@ -286,7 +297,7 @@ function renderReport() {
     updateButtons();
 }
 
-// 按筛选条件重绘试次列表，点击后使用试次编号读取详情。
+// 按筛选条件重绘单次执行列表，点击后使用单次执行编号读取详情。
 function drawRows() {
     $('rows').innerHTML=detail.trials.filter(t=>!filter||statusOf(t)===filter).map(t=>`<tr>
         <td>${t.position}</td><td><button class="link question" data-show="${t.id}">${esc(t.item.spec.question)}</button></td><td>${short(t.id)}</td><td>${badge(statusOf(t))}</td>
@@ -306,24 +317,25 @@ async function route() {
     const seq=++generation;
     clearTimeout(poll);
     $('details').close();
-    const area=location.hash.slice(1);
+    const area=location.hash==='#baseline'?'experiment':location.hash.slice(1).split('/')[0];
     const extra=['quality','experiment'].includes(area);
     $('quality').hidden=area!=='quality';
     $('experiment').hidden=area!=='experiment';
     // 两个在线页面有同名状态控件。离开时释放旧视图，轮询结果只能写回当前页面。
-    clearTimeout(qualityTimer);
+    pauseQuality();
     $('quality').replaceChildren();
     $('experiment').replaceChildren();
-    sourceLink=null;
+
     $('origin').hidden=true;
-    $('journey').hidden=extra;
+    // 首次测试只呈现表单和结果。复盘已有批次时才需要跳转到题目、回答或题库。
+    $('journey').hidden=extra||!location.hash.startsWith('#run/');
     step(0);
-    const history=location.hash==='#history';
     const id=location.hash.match(/^#run\/([a-f0-9-]{36})$/)?.[1];
-    $('heading').textContent=history?'运行记录':area==='quality'?'线上质检':area==='experiment'?'检索实验':id?'测试与复盘':'发起测试';
-    $('history').hidden=!history;
-    $('test').hidden=history||extra;
-    for (const a of document.querySelectorAll('nav a')) a.classList.toggle('current',a.hash===(extra?location.hash:history?'#history':'#test'));
+    $('fillQuote').hidden=!!id;
+    $('heading').textContent=area==='quality'?'质检记录':area==='experiment'?(location.hash==='#baseline'?'检索参数':'A/B 配置'):id?'测试与复盘':'快速测试';
+    $('history').hidden=true;
+    $('test').hidden=extra;
+
     filter='';
     parentDetail=null;
     selectedTrial=null;
@@ -332,20 +344,6 @@ async function route() {
     updateButtons();
     window.scrollTo(0,0);
     if (extra) return showQuality(area,seq);
-    if (history) {
-        $('history').textContent='正在读取…';
-        try {
-            const runs=await api('runs');
-            if (seq!==generation) return;
-            $('history').innerHTML=`<div class="bar"><h2>最近 50 批</h2><button id="refresh">刷新</button></div>
-                <div class="table"><table><thead><tr><th>批次</th><th>首题</th><th>构建</th><th>计划执行</th><th>状态</th><th>发起时间</th></tr></thead>
-                <tbody>${runs.map(r=>`<tr><td><a href="#run/${r.id}">${short(r.id)}</a></td>
-                <td><a href="#run/${r.id}">${esc(r.question)}</a></td><td>${esc(r.build)}</td>
-                <td>${r.total}</td><td>${badge(r.status)}</td><td>${new Date(Number(r.created)).toLocaleString()}</td></tr>`).join('') ||
-                '<tr><td colspan="6">尚无批次，请先发起测试。</td></tr>'}</tbody></table></div>`;
-        } catch(e) { if(seq===generation) fail(e); }
-        return;
-    }
     if (!id) {
         if (detail || $('state').textContent) {
             $('outputTitle').textContent='执行结果';
@@ -406,6 +404,22 @@ async function showEvidence(id) {
     } catch(e) { if (id===evidenceId) $('evidence').textContent=e.message; }
 }
 
+// 只预览当前表单计划，修改次数或切换评分方式不会发起问答。
+function previewQuestion(){
+    const n=Number($('repeats').value);
+    const labels=['预计问答 '+n+' 次'];
+    if(!$('semantic').hidden)labels.push('AI 评分最多 '+n+' 次');
+    const count=words($('must').value).length+words($('forbid').value).length;
+    if(count)labels.push('检查 '+count+' 个关键词');
+    if(editing?.spec.criteria)labels.push('保留用例原有判据');
+    $('quickPreview').textContent=labels.join('　·　');
+}
+$('repeats').addEventListener('change',previewQuestion);
+$('editor').addEventListener('input',previewQuestion);
+$('editor').addEventListener('click',e=>{
+    if(['textMode','goldMode'].includes(e.target.id))previewQuestion();
+});
+previewQuestion();
 $('editor').oninput=()=>{$('editor').dataset.dirty='yes';step(0);};
 $('editor').onsubmit=e=>{e.preventDefault();run([currentItem()]);};
 $('editor').onkeydown=e=>{
@@ -415,6 +429,19 @@ $('editor').onkeydown=e=>{
     }
 };
 $('save').onclick=save;
+// 始终把示例作为临时题，保留用户取消替换的机会。只有用户主动运行或保存才发请求。
+$('fillQuote').onclick=()=>{
+    if(busy||runningId||!target)return;
+    if((editing||$('editor').dataset.dirty||!$('semantic').hidden||$('question').value!==$('question').defaultValue)
+        &&!confirm('用报价示例替换当前输入？未保存的内容会丢失。'))return;
+    loadItem({spec:{question:'主件安装费 238 元，配件安装费 46 元。合计多少钱？请用阿拉伯数字回答。',must:['284'],forbid:['300']}});
+    $('repeats').value='1';previewQuestion();
+    $('editor').dataset.dirty='yes';
+    step(0);
+    notice('');
+    $('revision').textContent='报价示例 · 未保存';
+    $('editor').scrollIntoView({block:'nearest'});
+};
 $('clear').onclick=()=>loadItem(null);
 $('search').oninput=drawCases;
 $('pickAll').onchange=e=>{
@@ -429,7 +456,7 @@ $('cases').onchange=e=>{
 $('selected').onclick=()=>run(bank.filter(c=>chosen.has(c.caseId)));
 $('all').onclick=()=>run(bank);
 $('close').onclick=()=>$('details').close();
-document.addEventListener('click',async e=>{
+root.addEventListener('click',async e=>{
     const b=e.target.closest('button');
     if(!b) return;
     const {run:id,edit,detail:trial,reload}=b.dataset;
@@ -471,17 +498,24 @@ document.addEventListener('click',async e=>{
     }
 });
 
-(async()=>{
-    try {
-        updateButtons();
-        [target,bank,suites]=await Promise.all([api('target'),api('cases'),api('suites')]);
-        $('target').textContent=`${target.build}　·　127.0.0.1:${target.agentPort}　·　独立会话`;
-        $('monitor').href=`http://127.0.0.1:${target.agentPort}/monitor.html`;
-        $('chat').href='http://127.0.0.1:'+target.agentPort+'/';
-        setupStudio();
-        drawCases();
-        drawSuites();
-        window.addEventListener('hashchange',route);
-        route();
-    } catch(e) {fail(e);}
-})();
+let initialized=false;
+// 隐藏子树时使在途结果失效，并关闭顶层对话框。
+export function deactivate(){
+    generation++;clearTimeout(poll);pauseQuality();
+    root.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+}
+// 切回时重读最新题库，保留未保存的输入，不重复注册事件监听。
+export async function activate(editable,role){
+    const seq=++generation;
+    const data=await Promise.all([api('target'),api('cases'),api('suites')]);
+    if(seq!==generation)return;
+    [target,bank,suites]=data;
+    target.editable=editable;
+    target.admin=role==='admin';
+    $('target').textContent='127.0.0.1:'+target.agentPort+' · '+target.build.slice(0,12)+' · 独立会话';
+    $('monitor').href='http://127.0.0.1:'+target.agentPort+'/monitor.html';
+    $('chat').href='http://127.0.0.1:'+target.agentPort+'/';
+    if(!initialized){setupStudio();initialized=true}
+    drawCases();drawSuites();
+    await route();
+}

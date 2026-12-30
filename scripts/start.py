@@ -40,8 +40,8 @@ def settings(file):
     for k in ('AQP_PORT','AQP_DB_PORT','AQP_AGENT_PORT'):
         if not values[k].isascii() or not values[k].isdigit() or not 1<=int(values[k])<=65535:
             sys.exit(k+' 端口无效')
-    if any(len(values[k])<16 or not values[k].isascii() for k in ('AQP_PASSWORD','AQP_REVIEWER_PASSWORD')):
-        sys.exit('编辑和复核口令均需至少 16 位 ASCII')
+    if any(not values[k].isascii() for k in ('AQP_PASSWORD','AQP_REVIEWER_PASSWORD')):
+        sys.exit('评测和审核口令均需使用 ASCII 字符')
     if values['AQP_PASSWORD']==values['AQP_REVIEWER_PASSWORD']:
         sys.exit('编辑和复核不能共用口令')
     if min(len(values[k]) for k in ('AQP_RECEIPT_KEY','AQP_CHANNEL_KEY'))<32 or values['AQP_RECEIPT_KEY']==values['AQP_CHANNEL_KEY']:

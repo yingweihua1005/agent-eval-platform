@@ -7,7 +7,11 @@ import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** 每个问题每次重复各对应一条执行。 */
+/**
+ * 保存批次中一道题某次重复执行的进度、耗时和判分结果。
+ *
+ * <p>每个问题每次重复各对应一条执行。</p>
+ */
 @Getter
 @Setter
 @TableName("aqp_trial")

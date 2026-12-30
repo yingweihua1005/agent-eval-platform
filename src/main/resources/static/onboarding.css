@@ -1,0 +1,82 @@
+/* 首页先呈现任务，再展示运行数据。折叠后保留入口，日常查看数据无需滚过教程。 */
+#helpIndex{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;color:var(--blue);background:none;border:none;padding:5px 0}
+#helpIndex svg,.start-actions svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#coach{--hint:#4a6081;--guide-line:#d8e5fc}
+#coach details{margin:0 0 16px;padding:0;scroll-margin-top:78px;overflow:hidden;border:1px solid var(--guide-line);border-radius:14px;background:#fff}
+#coach summary{display:flex;align-items:center;gap:12px;padding:12px 18px;font-size:13px;font-weight:400;list-style:none;color:var(--hint)}
+#coach summary::-webkit-details-marker{display:none}
+#coach summary:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+#coach summary i{display:flex;align-items:center;gap:7px;margin-left:auto;font-style:normal;font-weight:550;color:#1255c7;white-space:nowrap}
+#coach summary i:after{content:"";height:6px;width:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
+#coach [open]>summary i:after{transform:translateY(2px) rotate(225deg)}
+#coach .start-panel{background:radial-gradient(ellipse at 83% 20%,#d6e9ff,transparent 52%),linear-gradient(107deg,#f5faff,#e7efff);border-color:#ccdefa}
+#coach .start-panel summary{padding:16px 24px;cursor:pointer}
+#coach .start-panel[open] summary{padding-bottom:2px}
+.start-panel summary span{font-weight:650;color:#1354bf;display:inline-flex;align-items:center;gap:8px}
+.start-panel summary span:before{content:"";width:7px;height:7px;border-radius:50%;background:#2365ee;box-shadow:0 0 0 4px #dceaff}
+.start-panel[open] summary b{display:none}
+ #coach summary em{font-style:normal}
+#coach details[open]>summary em:first-child,#coach details:not([open])>summary em:last-child{display:none}
+.start-lead{display:grid;grid-template-columns:1.35fr minmax(285px,1fr);gap:28px;align-items:center;padding:4px 24px 22px}
+.start-lead h2{font-size:clamp(21px,1.9vw,28px);line-height:1.38;letter-spacing:-.02em}
+.start-lead p{color:var(--hint);margin:7px 0 16px;font-size:14px}
+.start-lead a{display:inline-flex;align-items:center;gap:22px;border-radius:9px;background:var(--blue);padding:9px 16px;color:white;font-weight:600;box-shadow:0 3px 8px #155fe225}
+.start-lead a:hover{background:#0e4abb}
+.start-preview{background:#ffffffeb;box-shadow:0 5px 20px #3e6baf0e,5px -5px 0 #ffffff65;border:1px solid white;border-radius:12px;padding:14px 18px;color:var(--hint);font-size:13px}
+.start-preview b{color:#36639d;font-size:12px}
+.start-preview p{font-weight:550;color:var(--ink);margin:4px 0 10px}
+.start-preview span{color:#006c60;background:#e0f6ef;border-radius:5px;font-size:12px;padding:3px 6px;margin-right:7px}
+.start-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:white;border-top:1px solid var(--guide-line)}
+.start-actions a{display:flex;gap:12px;align-items:center;padding:17px 20px;color:var(--ink)}
+.start-actions a+a{border-left:1px solid var(--border)}
+.start-actions a:hover,#coach .how-to summary:hover,.index-topic a:hover{background:#f5f9ff;color:var(--blue)}
+.start-actions span{margin-left:auto;color:#557395}
+.start-actions small{margin:2px 0 0;font-size:12px;color:var(--hint)}
+.start-actions svg{flex:none;width:36px;height:36px;padding:8px;color:#1661d9;background:#eef5ff;border-radius:10px}
+.start-actions a:nth-child(2) svg{color:#007960;background:#e4f8f2}
+.start-actions a:nth-child(3) svg{color:#6440bd;background:#f2efff}
+/* 分页展示操作步骤，缩窄时按编号顺序改为纵向，避免与表格争抢宽度。 */
+#coach .how-to{border-radius:10px}
+#coach .how-to summary{background:#f9fbff;cursor:pointer}
+.how-to summary b{color:#1c58b6;white-space:nowrap}
+
+.how-content{padding:14px 18px;border-top:1px solid #e4ecfa}
+.how-title,.index-topic a{display:flex;gap:12px;justify-content:space-between;align-items:center}
+#coach button.link{margin-left:12px;padding:5px;white-space:nowrap}
+.how-content ol{list-style:none;counter-reset:step;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin:10px 0;padding:0;color:#3d5475;font-size:13px}
+.how-content li{display:flex;align-items:baseline;gap:8px;line-height:1.75}
+.how-content li:before{counter-increment:step;content:counter(step);background:#e8f1ff;color:#1457be;font-weight:650;text-align:center;border-radius:50%;flex:0 0 22px;line-height:22px}
+.how-next{color:var(--hint);font-size:13px;text-align:right}
+/* 指南目录与操作确认弹窗相互独立。 */
+#guideIndex{width:min(800px,94vw);max-height:86dvh;padding:0;border:0;border-radius:16px;overflow:auto}
+.index-head{position:sticky;top:0;padding:20px 24px 15px;background:white;border-bottom:1px solid var(--border);z-index:1}
+.index-head h2{font-size:20px}
+.index-head .row{margin:0 0 8px}
+.index-head input{margin:0}
+.index-body{padding:0 24px 20px}
+.index-topic{margin-top:22px}
+.index-topic p{margin:4px 0 10px;font-size:13px}
+.index-topic a{border-top:1px solid #e6edf7;padding:11px 4px;color:var(--ink)}
+.index-topic b{width:118px;flex:none}
+.index-topic span{flex:1;color:#506686;font-size:13px}
+.index-topic i{font-size:12px;font-style:normal;color:var(--blue)}
+@media(max-width:1100px){
+ .start-actions a{padding:14px;gap:8px}.start-actions span{display:none}
+ .start-lead{gap:16px}.how-content ol{gap:12px}
+}
+@media(max-width:760px){
+ .start-lead,.how-content ol,.start-actions{grid-template-columns:1fr}
+ .start-lead{padding:6px 16px 16px;gap:12px}.start-lead h2{font-size:20px}
+ .start-preview{padding:10px 12px;box-shadow:none}.start-preview b{display:none}
+ .start-actions a+a{border:0;border-top:1px solid #edf2fa}.start-actions span{display:block}
+ .start-actions a{padding:12px 16px;gap:12px}
+ #coach .start-panel summary{padding:12px 16px}
+ #coach .how-to summary{display:grid;grid-template-columns:1fr auto;gap:5px;padding:11px 14px}
+ .how-to summary span{grid-row:2;grid-column:1/-1}
+ .how-content{padding:12px 14px}.how-content ol{gap:8px}
+ .index-topic a{display:grid;grid-template-columns:1fr auto;gap:5px}
+ .index-topic b{width:auto}.index-topic span{grid-row:2;grid-column:1/-1}
+ .index-head,.index-body{padding-inline:16px}
+}
+@media(max-width:550px){.crumb>a{display:none}.tools{gap:10px}#helpIndex svg{display:none}}
+@media print{#coach,#guideIndex{display:none}}

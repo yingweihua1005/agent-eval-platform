@@ -21,7 +21,11 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 批次计划、调度与报告接口，负责 HTTP 参数绑定和结构校验。 */
+/**
+ * 提供批次预检、提交、查询、取消及单次执行取证接口。
+ *
+ * <p>批次计划、调度与报告接口，负责 HTTP 参数绑定和结构校验。</p>
+ */
 @RestController
 @RequestMapping("/aqp/v1")
 @RequiredArgsConstructor
@@ -29,44 +33,81 @@ public class RunController {
 
     private final RunService service;
 
-    /** 读取当前靶场与规则版本。 */
+    /**
+     * 查询默认评测目标与判分版本。
+     *
+     * <p>读取当前靶场与规则版本。</p>
+     *
+     * @return 默认评测目标与判分版本
+     */
     @GetMapping("/target")
     public RunTarget target() {
         return service.target();
     }
 
-    /** 预检，不写库也不调用靶场。 */
+    /**
+     * 预检批次请求。
+     *
+     * <p>校验用例范围并生成供页面确认的计划摘要。预检可能读取目标部署清单，不创建批次或提交问答。</p>
+     *
+     * @param request 批次用例、重复次数和来源信息
+     * @return 展开后的执行规模、计划和确认摘要
+     */
     @PostMapping("/runs/plan")
     public RunPreview preview(@Valid @RequestBody RunRequest request) {
         return service.preview(request);
     }
 
-    /** 复核计划并创建执行记录。 */
+    /**
+     * 确认计划并提交评测任务。
+     *
+     * @param submission 批次请求及预检摘要
+     * @param key 提交幂等键，用于识别同一次操作的重试
+     * @return 新建或复用的批次编号回执
+     */
     @PostMapping("/runs")
     public RunReceipt submit(@Valid @RequestBody RunSubmission submission,
             @RequestHeader("Idempotency-Key") UUID key) {
         return service.submit(submission, key);
     }
 
-    /** 读取最近批次。 */
+    /**
+     * 列出最近提交的批次摘要。
+     *
+     * @return 最近提交的批次摘要
+     */
     @GetMapping("/runs")
     public List<RunSummary> recent() {
         return service.recent();
     }
 
-    /** 读取批次及全部执行明细。 */
+    /**
+     * 查询批次计划与有序试次明细。
+     *
+     * @param id 评测批次编号
+     * @return 批次计划与有序试次明细
+     */
     @GetMapping("/runs/{id}")
     public RunDetail detail(@PathVariable UUID id) {
         return service.detail(id);
     }
 
-    /** 读取指定执行的证据。 */
+    /**
+     * 读取指定试次的回答与判分证据。
+     *
+     * @param id 评测试次编号
+     * @return 指定试次的回答与判分证据
+     */
     @GetMapping("/trials/{id}/evidence")
     public TrialDetail evidence(@PathVariable UUID id) {
         return service.evidence(id);
     }
 
-    /** 停止后续派发，允许已发请求收尾。 */
+    /**
+     * 停止派发本批次尚未发出的试次，已发出的请求继续执行，接口不等待它们结束。
+     *
+     * @param id 评测批次编号
+     */
     @PostMapping("/runs/{id}:cancel")
     public void cancel(@PathVariable UUID id) {
         service.cancel(id);

@@ -6,12 +6,22 @@ import com.ai.aqp.dto.Duel.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.*;
 
-/** 以冻结判据计算每侧预期分母，与执行后的实际纳入数分开。缺测不能用其他能力的通过代替。 */
+/**
+ * 比较版本配置并统计实验题目可验证的能力范围。
+ *
+ * <p>以冻结判据计算每侧预期分母，与执行后的实际纳入数分开。缺测不能用其他能力的通过代替。</p>
+ */
 final class DuelCoverage {
-    /** 只处理服务端冻结快照。 */
+    /** 限制实例化，提供运行清单差异比较和用例判据覆盖检查。 */
     private DuelCoverage() {}
 
-    /** 从两版清单完整提取差异，覆盖策略与预检变量共享同一个来源。 */
+    /**
+     * 按字段名排序比较两份清单的顶层字段。新增、删除或值不同都记为一项差异，嵌套结构不拆分。
+     *
+     * @param left 基线运行清单
+     * @param right 候选运行清单
+     * @return 两侧运行清单的配置差异
+     */
     static List<Diff> differences(String left,String right) {
         var a=PlanCodec.decode(left,JsonNode.class);
         var b=PlanCodec.decode(right,JsonNode.class);
@@ -22,18 +32,27 @@ final class DuelCoverage {
                 .map(k->new Diff(k,a.path(k).asText(null),b.path(k).asText(null))).toList();
     }
 
-    /** 不以题面关键词推定工具已覆盖。明确声明的工具名和参数、结果期望才算计划证据。 */
+    /**
+     * 统计计划中的各项判据覆盖情况。
+     *
+     * <p>不以题面关键词推定工具已覆盖。明确声明的工具名和参数、结果期望才算计划证据。</p>
+     *
+     * @param changes 两个版本间的配置差异
+     * @param request 批次用例、重复次数和来源信息
+     * @return 计划中的各项判据覆盖情况
+     */
     static Coverage inspect(List<Diff> changes,RunRequest request) {
         int tools=0,args=0,outcomes=0,retrieval=0,answers=0,n=request.repeats();
         var names=new TreeSet<String>();
         var gaps=new LinkedHashSet<String>();
+        // 按重复次数统计计划覆盖量。NONE 也声明了工具选择，参数覆盖则要求提供非空参数表。
         for(var item:request.items()){
             var s=item.spec();
             if(s.gold()!=null)answers+=n;
             var c=s.criteria();
             if(c==null)continue;
-            if(c.tool()!=null){tools+=n;names.add(c.tool());}
-            if(c.tool()!=null && c.parameters()!=null && !c.parameters().isEmpty())args+=n;
+            if(c.tool()!=null || c.calls()!=null){tools+=n;c.expectedCalls().forEach(call->names.add(call.name()));}
+            if(c.expectedCalls().stream().anyMatch(call->call.parameters()!=null&&!call.parameters().isEmpty()))args+=n;
             if(c.outcome()!=null)outcomes+=n;
             if(c.documents()!=null && !c.documents().isEmpty())retrieval+=n;
         }
@@ -44,6 +63,7 @@ final class DuelCoverage {
                     if(args==0)gaps.add("M11 缺少参数判据");
                     if(outcomes==0)gaps.add("M12 缺少任务终态判据");
                     if(!"mcpEnabled".equals(d.field())){
+                        // 两侧工具清单中共同出现的名称相互抵消，只对新增或移除的工具逐个检查参数和终态标注。
                         var changed=new TreeSet<String>();
                         for(String side:List.of(Objects.toString(d.before(),""),Objects.toString(d.after(),"")))
                             for(String key:side.split(","))if(!key.isBlank() && !changed.add(key.strip()))changed.remove(key.strip());
@@ -51,8 +71,8 @@ final class DuelCoverage {
                             if(!names.contains(name))gaps.add("未覆盖工具 "+name);
                             else {
                                 var relevant=request.items().stream().map(i->i.spec().criteria())
-                                        .filter(c->c!=null && name.equals(c.tool())).toList();
-                                if(relevant.stream().noneMatch(c->c.parameters()!=null&&!c.parameters().isEmpty()))
+                                        .filter(c->c!=null && c.expectedCalls().stream().anyMatch(call->name.equals(call.name()))).toList();
+                                if(relevant.stream().flatMap(c->c.expectedCalls().stream()).noneMatch(c->name.equals(c.name())&&c.parameters()!=null&&!c.parameters().isEmpty()))
                                     gaps.add(name+" 缺少 M11 参数判据");
                                 if(relevant.stream().noneMatch(c->c.outcome()!=null))gaps.add(name+" 缺少 M12 结果判据");
                             }

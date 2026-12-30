@@ -12,20 +12,30 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-/** 固定题集一次写入完整有序快照，无需回查最新题库。 */
+/** 保存和还原发布时的有序用例快照。 */
 @Repository
 @RequiredArgsConstructor
 public class SuiteSnapshotRepository extends BaseRepository<SuiteSnapshotEntity> {
 
     private final SuiteSnapshotMapper mapper;
 
-    /** 为通用仓储操作提供固定题集映射器。 */
+    /**
+     * 获取题集快照映射器。
+     *
+     * @return 题集快照映射器
+     */
     @Override
     protected SuiteSnapshotMapper mapper() {
         return mapper;
     }
 
-    /** 最近 50 组，创建时间相同时按编号稳定排序。 */
+    /**
+     * 列出最近发布的题集快照。
+     *
+     * <p>最近 50 组，创建时间相同时按编号稳定排序。</p>
+     *
+     * @return 最近发布的题集快照
+     */
     public List<SuiteSnapshot> recent() {
         return mapper.selectList(new LambdaQueryWrapper<SuiteSnapshotEntity>()
                 .orderByDesc(SuiteSnapshotEntity::getCreatedAt)
@@ -33,12 +43,23 @@ public class SuiteSnapshotRepository extends BaseRepository<SuiteSnapshotEntity>
                 .last("LIMIT 50")).stream().map(this::snapshot).toList();
     }
 
-    /** 即使已不在最近列表中，仍能按编号重跑。 */
+    /**
+     * 查询指定的题集快照，未找到时为空。
+     *
+     * <p>即使已不在最近列表中，仍能按编号重跑。</p>
+     *
+     * @param id 题集快照编号
+     * @return 指定的题集快照，未找到时为空
+     */
     public Optional<SuiteSnapshot> find(UUID id) {
         return Optional.ofNullable(getById(id.toString())).map(this::snapshot);
     }
 
-    /** 使用提交键作为快照主键，防止重试创建重复题集。 */
+    /**
+     * 保存调用方指定的快照编号、标题和有序用例，主键冲突由调用方处理。
+     *
+     * @param snapshot 待写入的题集快照
+     */
     public void insert(SuiteSnapshot snapshot) {
         var row = new SuiteSnapshotEntity();
         row.setSnapshotId(snapshot.id());
@@ -47,7 +68,14 @@ public class SuiteSnapshotRepository extends BaseRepository<SuiteSnapshotEntity>
         save(row);
     }
 
-    /** 按冻结时的顺序还原题目及修订，不查询当前题库。 */
+    /**
+     * 还原数据库记录中的有序题集快照。
+     *
+     * <p>按冻结时的顺序还原题目及修订，不查询当前题库。</p>
+     *
+     * @param row 待转换的数据库记录
+     * @return 数据库记录中的有序题集快照
+     */
     private SuiteSnapshot snapshot(SuiteSnapshotEntity row) {
         return new SuiteSnapshot(row.getSnapshotId(), row.getTitle(),
                 List.of(PlanCodec.decode(row.getItems(), CaseItem[].class)));

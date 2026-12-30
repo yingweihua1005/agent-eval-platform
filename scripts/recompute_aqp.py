@@ -65,7 +65,14 @@ def verify_report(report):
                 retrieval = {'M07': len(ranks)/len(truth), 'M08': 1/ranks[0] if ranks else 0, 'M09': dcg/ideal}
                 for name, score in retrieval.items():
                     check(math.isclose(score, assessment['observations'][name]['numerator']), name+' 原始排序')
-            for mid, value in assessment['observations'].items():
+            # 新版分开核对请求被拒和业务越权，旧回答从原始授权记录还原。
+            values = dict(assessment['observations'])
+            if report['indicators'][15]['version']=='2.3.0':
+                values.pop('M16',None)
+                trace=result.get('trace') or {}
+                if trace.get('source')=='ISOLATED' and not trace.get('replayed') and facts.get('complete') and isinstance(facts.get('deniedAttempt'),bool):
+                    values['M16']=dict(numerator=int(facts['deniedAttempt']),denominator=1)
+            for mid, value in values.items():
                 if mid == 'bonus':
                     check(value['numerator'] == sum(c['passed'] for c in checks if c.get('role') == 'BONUS'), '附加分')
                     continue
@@ -80,9 +87,10 @@ def verify_report(report):
                 if mid == 'M07':
                     depths.add(criteria.get('k') or 3)
                 if mid == 'M11':
-                    actual = facts['calls'][0]
-                    check(actual['name'] == criteria['tool'] and len(facts['calls']) == 1, '工具选择分母')
-                    check((actual['parameters'] == criteria['parameters']) == value['numerator'], '工具实参')
+                    expected_calls=criteria.get('calls') or [dict(name=criteria['tool'],parameters=criteria.get('parameters'))]
+                    pairs=[(a['parameters'],b['parameters']) for a,b in zip(expected_calls,facts['calls'])
+                           if a['name']==b['name'] and a.get('parameters') is not None and isinstance(b.get('parameters'),dict)]
+                    check(len(pairs)==value['denominator'] and sum(a==b for a,b in pairs)==value['numerator'],'工具实参及次数')
                 if mid == 'M15':
                     claims = review['claims']
                     check(all(not c['supported'] or (c['fact'] in result['answer'] and c['quote']
@@ -179,7 +187,7 @@ def verify_report(report):
     check([i['id'] for i in report['indicators']]==[f'M{x:02}' for x in range(1,22)], '指标字典')
     for m in report['indicators']:
         name = m['id']
-        check(m['version'] in ('2.2.2','2.2.3'), '未知口径，请使用对应版本复算工具')
+        check(m['version'] in ('2.2.2','2.2.3','2.3.0'), '未知口径，请使用对应版本复算工具')
         value, included = expected.get(name, (None,[]))
         check(m['included']==included, name+' 纳入范围')
         actual = m.get('value')

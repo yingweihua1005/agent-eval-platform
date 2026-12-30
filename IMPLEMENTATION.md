@@ -1,5 +1,7 @@
 # Agent 评测平台第一阶段技术实现与源码导读
 
+> 当前工作台的八组菜单、报告查询、后台归档、异常恢复和实际验收见[第五阶段手册](docs/workbench-phase5.md)。旧文中的金标审核对应标准答案审核，冻结版本对应保存固定版本。
+
 > 当前启动方式与跨仓接口见[独立工程手册](docs/standalone.md)。历史模拟脚本仅作归档，不用于真实验收。
 
 > 最新迁移、保护清单、原单复发与验收见 [第一阶段整改说明](PHASE1-REMEDIATION.md)。V2.2 新增业务见 [核心闭环实现说明](PHASE1.md)。下文记录原快速测试链路和分层迁移，旧版测试数量、行号与能力边界仅供历史对照。
@@ -49,9 +51,9 @@ AgentScope、Redis、模型、知识检索和 MCP 的配置归原应用。评测
 | EvalController 的异常响应 | [EvaluationException](src/main/java/com/ai/aqp/exception/EvaluationException.java) → [ApiExceptionHandler](src/main/java/com/ai/aqp/controller/ApiExceptionHandler.java) | 404、409、422 统一返回 `message` 字段 |
 | Evaluation 中的记录 | [dto](src/main/java/com/ai/aqp/dto) | [CaseItem](src/main/java/com/ai/aqp/dto/CaseItem.java)、[RunRequest](src/main/java/com/ai/aqp/dto/RunRequest.java)、[RunPlan](src/main/java/com/ai/aqp/dto/RunPlan.java)、[RunDetail](src/main/java/com/ai/aqp/dto/RunDetail.java)、[TrialResult](src/main/java/com/ai/aqp/dto/TrialResult.java) 等保留原 JSON 字段 |
 | Evaluation 中的编码、判分 | [PlanCodec](src/main/java/com/ai/aqp/codec/PlanCodec.java)、[AnswerTextGrader](src/main/java/com/ai/aqp/grader/AnswerTextGrader.java) | 隔离持久化 JSON 和 MVC 配置，保持摘要稳定。文本判分独立于传输协议 |
-| RunWorker 的事务 | [ExecutionService](src/main/java/com/ai/aqp/service/ExecutionService.java) → [ExecutionServiceImpl](src/main/java/com/ai/aqp/service/impl/ExecutionServiceImpl.java) | 在两个独立短事务中领取、写回。每条失联记录单独收尾 |
+| RunWorker 的事务 | [ExecutionService](src/main/java/com/ai/aqp/service/ExecutionService.java) → [ExecutionServiceImpl](src/main/java/com/ai/aqp/service/impl/ExecutionServiceImpl.java) | 由 [ExecutionJournal](src/main/java/com/ai/aqp/runner/ExecutionJournal.java) 分段提交领取、调用登记、原答、评分和发布 |
 | RunWorker 的调度 | [runner/RunWorker](src/main/java/com/ai/aqp/runner/RunWorker.java) → [EvaluationMetrics](src/main/java/com/ai/aqp/observability/EvaluationMetrics.java) | 领取后外呼、核实、判分，写回成功才计数 |
-| AskSseClient | [client/AskSseClient](src/main/java/com/ai/aqp/client/AskSseClient.java) → [AgentReply](src/main/java/com/ai/aqp/client/AgentReply.java) | 只接收 trialId 和 question，校验 SSE，核实持久化会话，返回协议错误或带核验状态的回答 |
+| AskSseClient | [client/AskSseClient](src/main/java/com/ai/aqp/client/AskSseClient.java) → [AgentReply](src/main/java/com/ai/aqp/client/AgentReply.java) | 接收试次号、问题及剩余秒数，校验 SSE，核实持久化会话，返回协议错误或带核验状态的回答 |
 
 ### 从表定位持久层
 
@@ -121,7 +123,7 @@ sequenceDiagram
 | 7 | [reconcile](src/main/java/com/ai/aqp/client/AskSseClient.java#L95) → 原应用 [history](../agent-learning/src/main/java/com/ai/agentlearning/controller/QuestionController.java#L82) → [getHistory](../agent-learning/src/main/java/com/ai/agentlearning/service/impl/ConversationServiceImpl.java#L528) | 校验 sessionId、turnId、attemptNo、user / assistant 顺序和原文。读回缺失或不匹配时保留回答，跳过判分并返回 UNKNOWN |
 | 8 | [grade](src/main/java/com/ai/aqp/grader/AnswerTextGrader.java#L19) → [finish](src/main/java/com/ai/aqp/service/impl/ExecutionServiceImpl.java#L35) → [detail](src/main/java/com/ai/aqp/service/impl/RunServiceImpl.java#L73) → [renderReport](src/main/resources/static/workbench.js#L210) | 确认 `trial.status=DONE` 与 `result.verdict=PASS`。改成必含「不会出现」再跑得到 FAIL。清空两组词再跑得到 UNKNOWN |
 
-调试时注意时限。HTTP 执行任务最多等待 95 秒，后台还会检查运行超过 150 秒的失联记录。长时间挂起某一进程可能触发超时。
+调试时注意时限。HTTP 执行任务最多等待 95 秒，后台按数据库时钟检查到期的执行尝试，默认 150 秒。长时间挂起某一进程可能触发超时。
 
 ## 3. 页面按钮、接口与数据的对应关系
 
@@ -162,7 +164,7 @@ sequenceDiagram
 1. 预检返回 `plan`、`planDigest` 和 `total`。浏览器核对目标，超过 10 次会额外确认。预检只读，不向 Agent 发问。
 2. 将上面的完整对象作为 `request`，把预检返回的摘要作为同级 `planDigest`，携带 UUID 请求头 `Idempotency-Key` 提交到 `POST /aqp/v1/runs`。响应的 `runId` 用于查进度。预检与提交之间替换问题、规则、端口或构建都会使摘要不一致。
 3. 后台向 `POST /api/ask` 只发送 `{"question":"你好","requestId":"本条 trialId"}`，另带 `X-Agent-Request: 1`。没有 sessionId，每次重复使用新会话。期望词不会进入 Agent 的请求。
-4. 客户端设置 4 秒连接超时、90 秒问答请求超时、5 秒会话核验请求超时，任务等待上限 95 秒。分别限制事件流和会话响应为 2 MiB。空白回答、重复终态、乱序或截断流不会成为通过证据。
+4. 客户端设置 4 秒连接超时、默认 90 秒问答请求超时、5 秒会话核验请求超时，任务等待上限 95 秒。分别限制事件流和会话响应为 2 MiB。空白回答、重复终态、乱序或截断流不会成为通过证据。
 5. `GET /aqp/v1/runs/{id}` 返回 `run` 和 `trials`。单项 `result` 含 verdict、reason、answer、trace、checks。命中位置 offset 是 Java 字符串的 UTF-16 下标，未命中为 -1。执行错误查看 reason，具备 trace 时再定位原平台诊断。
 
 | 返回或现象 | 排查位置 | 处理 |
@@ -223,9 +225,9 @@ ORDER BY position_no;
 
 ## 5. 执行状态、判定与一致性
 
-- **执行调度**　[RunWorker.next](src/main/java/com/ai/aqp/runner/RunWorker.java#L29) 每次任务结束后等待 300 毫秒再调度。按构建、端口和规则版本选择批次，使用 MySQL 的 `FOR UPDATE SKIP LOCKED` 领取。一个批次同一时刻最多有一项在途。控制服务本身不用 Redis 队列，测试环境中的 Redis 供被测 Agent 使用。
-- **正常结束**　批次经历 QUEUED → RUNNING → DONE。单项 DONE 表示已收尾，即使判定为 FAIL、UNKNOWN 或 ERROR 也会显示 DONE。批次取消时未领取项变成 CANCELLED，有在途任务则先进入 CANCELLING，收尾后才进入 CANCELLED。
-- **两个同名方法**　`AskSseClient.reconcile` 在本次问答后读回会话，核实答案归属。`RunWorker.reconcile` 定期检查运行超过 150 秒的记录，标记执行失联，不自动补发。写回只更新仍处于 RUNNING 的执行。
+- **执行调度**　[RunWorker.next](src/main/java/com/ai/aqp/runner/RunWorker.java#L29) 默认每 300 毫秒按本实例空闲名额领取。按构建、端口和规则版本选择批次，使用 MySQL 的 `FOR UPDATE SKIP LOCKED` 领取。一个批次同一时刻最多有一项在途。控制服务本身不用 Redis 队列，测试环境中的 Redis 供被测 Agent 使用。
+- **正常结束**　批次经历 QUEUED → RUNNING → DONE。单项 DONE 表示已收尾，即使判定为 FAIL、UNKNOWN 或 ERROR 也会显示 DONE。批次取消时未派发项变成 CANCELLED，有在途任务则先进入 CANCELLING，收尾后才进入 CANCELLED。
+- **执行恢复**　[执行记录与恢复原则](docs/execution-v15.md)。执行器优先接管超时任务，旧领取凭证失效。未取得问答或裁判回执时停止派发，等待核账。
 - **判定依据**　规则版本为 `answer-text-v1`。逐条检查区分大小写的子串，全部必含存在且全部禁用词缺席才通过。没有规则或无法核实会话归属时为 UNKNOWN，回答为空、协议错误或执行失败等为 ERROR。SSE 有效性检查和文本规则无法替代工单、订单等业务终态核验。
 - **比较范围**　[comparison](src/main/resources/static/workbench.js#L197) 在浏览器中匹配子批与父批的用例列表、重复次数、判定器版本和端口，再按位置统计新增失败、转为通过及无法判定。构建标签由操作者填写，未验签，也未校准环境或计算统计显著性。结果仅供排查。
 
@@ -237,8 +239,8 @@ ORDER BY position_no;
 | 提交批次 | `RunServiceImpl.submit` 使用 READ_COMMITTED。Mapper 写批次，JdbcTemplate 批量写执行项 | 明细写入失败整体回滚。另一个实例抢先提交时，只允许同键同摘要复用原编号 |
 | 预检、详情 | 对外读接口使用只读 REPEATABLE_READ。提交复核使用提交事务，只允许引用 DONE 的父批次 | 详情的批次头和执行列表来自同一个快照 |
 | 领取 | `ExecutionServiceImpl.claim` 先锁批次再锁最小排队序号，提交后返回任务 | 其他实例跳过已锁批次。HTTP 在事务外运行 |
-| 取消 | `RunServiceImpl.cancel` 先把可运行批次变更为 CANCELLING，只取消 QUEUED | 无在途时立即变成 CANCELLED，有在途时由最后一次写回结束 |
-| 完成或失联 | `finish` 按同一顺序锁批次，以 run_id、trial_id、RUNNING 条件写回。回收任务每轮结束后等 10 秒，最多读 100 条候选 | 晚到响应不覆盖原结果。失联时长按数据库时钟计算，失联记录无可信耗时，保留空值 |
+| 取消 | `RunServiceImpl.cancel` 先把可运行批次变更为 CANCELLING，取消 QUEUED 及尚在预检的 CLAIMED | 无在途时立即变成 CANCELLED，有在途时由最后一次写回结束 |
+| 完成或失联 | 先保存评分检查点，再按领取凭证发布，只允许 RUNNING 试次收尾 | 已保存评分只重做发布。已派发无回执时进入 VERIFY，原答和旧结论保留 |
 
 同一控制库的多个实例须使用一致的靶场与凭据。构建标签由操作者填写，不能证明二进制内容。数据库行锁控制领取与结果归属，无法对下游副作用提供跨进程的“恰好一次”保证。
 
@@ -249,7 +251,7 @@ ORDER BY position_no;
 | 路径 | 说明 |
 |---|---|
 | `/actuator/metrics/aqp.trials.completed` | 当前进程成功写回的次数，按 verdict 分组。未派发即取消的记录不计数 |
-| `/actuator/metrics/aqp.trials.duration` | 当前进程从请求到判分的计时。失联无耗时，跳过该计时 |
+| `/actuator/metrics/aqp.trials.duration` | 当前进程发布的首判从领取至收尾的数据库耗时，含失联等待，不代表模型响应时长 |
 
 指标不携带题目、答案、账号、业务主键或口令。实例重启会重置内存指标，多个实例需分别采集。历史报告以控制库为准。
 
@@ -295,4 +297,4 @@ python3 -B scripts/legacy/verify_aqp.py --legacy-jar "$LEGACY_AQP_JAR"
 
 先停止新提交并等旧队列收尾，保存旧 JAR 和控制库备份。按原变量启动新版，核对目标、题集、运行历史和一条旧证据，再在隔离环境运行一条已知结果的用例。此次未改变 Flyway V1、V2，不需重新建库。若启动失败，先排查端口、身份和库连接。需退回时先停止新版并核实在途执行，再用原配置启动保留的旧 JAR。避免新旧实例同时消费同一队列。
 
-**当前验收边界**　已交付的是本机单人、单轮问答、文本断言和批量回归。评测服务会保存明文测试输入和回答，使用隔离环境与脱敏数据。当前的证据接口返回逐项记录和诊断引用，尚未实现独立业务事件账本。固定回归题集未经过金标双盲校准。模型裁判、多轮仿真、双构建隔离实验、检索调优、组织权限与发布门禁仍属于后续工作，不能据此认定整套 WorkBuddy 方案已落地。
+**当前验收边界**　已交付的是本机单人、单轮问答、文本断言和批量回归。评测服务会保存明文测试输入和回答，使用隔离环境与脱敏数据。当前的证据接口返回逐项记录和诊断引用，尚未实现独立业务事件账本。固定回归测试集未经过金标双盲校准。模型裁判、多轮仿真、双构建隔离实验、检索调优、组织权限与发布门禁仍属于后续工作，不能据此认定整套 WorkBuddy 方案已落地。

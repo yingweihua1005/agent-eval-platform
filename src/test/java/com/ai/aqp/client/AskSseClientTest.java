@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** 覆盖流终态、损坏帧和会话读回的一致性。 */
+/** 验证问答事件解析、异常流识别和会话读回核验。 */
 class AskSseClientTest {
 
     static final String SESSION = UUID.randomUUID().toString();
@@ -20,7 +20,12 @@ class AskSseClientTest {
     static final String END = "event:done\ndata:{\"sessionId\":\"" + SESSION + "\",\ndata:\"answer\":\"查订单\"}\n\n";
     static final String QUESTION = "查订单";
 
-    /** 将模拟事件帧按 UTF-8 交给实际的 SSE 解码器。 */
+    /**
+     * 将模拟事件帧按 UTF-8 交给实际的 SSE 解码器。
+     *
+     * @param frames 待解析的 SSE 事件文本
+     * @return 解码得到的回答与执行轨迹
+     */
     AgentReply parse(String frames) {
         return AskSseClient.decodeStream(new ByteArrayInputStream(frames.getBytes(StandardCharsets.UTF_8)));
     }

@@ -1,27 +1,77 @@
 package com.ai.aqp.dto;
 
-/** 持久化计划，字段顺序参与旧版摘要计算。 */
+/**
+ * 提交后用于复现评测的执行计划。
+ *
+ * @param build 被测构建标识
+ * @param agentPort 被测服务端口
+ * @param grader 判分器版本
+ * @param request 原始运行请求
+ * @param environment 冻结的执行环境
+ * @param comparison 双版本归属，普通批次为空
+ */
 public record RunPlan(String build, int agentPort, String grader, RunRequest request,
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         Environment environment,
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         Arm comparison) {
-    /** 双版本实验的唯一归属。普通回归不设置该字段，旧计划摘要保持兼容。 */
+    /**
+     * 批次在双版本实验中的归属。
+     *
+     * <p>普通回归不设置该字段，旧计划摘要保持兼容。</p>
+     *
+     * @param id 实验编号
+     * @param side 基线侧或候选侧
+     * @param versionId 冻结版本编号
+     */
     public record Arm(String id,String side,String versionId) {}
 
-    /** 普通计划不参与预配对。 */
+    /**
+     * 构造提交后用于复现评测的执行计划。
+     *
+     * <p>普通计划不参与预配对。</p>
+     *
+     * @param build 被测构建标识
+     * @param agentPort 被测服务端口
+     * @param grader 判分器版本
+     * @param request 原始运行请求
+     * @param environment 冻结的执行环境
+     */
     public RunPlan(String build,int agentPort,String grader,RunRequest request,Environment environment) {
         this(build,agentPort,grader,request,environment,null);
     }
 
-    /** 旧计划保持原始编码，不能补签。 */
+    /**
+     * 构造提交后用于复现评测的执行计划。
+     *
+     * <p>旧计划保持原始编码，不能补签。</p>
+     *
+     * @param build 被测构建标识
+     * @param agentPort 被测服务端口
+     * @param grader 判分器版本
+     * @param request 原始运行请求
+     */
     public RunPlan(String build,int agentPort,String grader,RunRequest request) {
         this(build,agentPort,grader,request,null);
     }
-    /** agent 是签名覆盖的原始配置，binding 绑定工作身份和裁判地址，不保存凭据。 */
+    /**
+     * 用于判断两次运行是否可比的环境快照。
+     *
+     * <p>agent 是签名覆盖的原始配置，binding 绑定工作身份和裁判地址，不保存凭据。</p>
+     *
+     * @param agent Agent 签名覆盖的配置
+     * @param binding 身份和裁判地址的绑定信息
+     * @param policy 策略信息
+     * @param judge 裁判配置
+     */
     public record Environment(String agent,String binding,String policy,String judge) {}
 
-    /** 新计划必须逐次匹配签名、制品和实际环境，空快照绝不等价。 */
+    /**
+     * 判断本次执行能否作为计划内的可信证据。沿用问答客户端的验签结论，要求构建一致且回执中的快照与冻结的非空原文完全相同。
+     *
+     * @param trace 本次问答的会话标识及执行证据
+     * @return 执行轨迹是否符合本计划的来源要求
+     */
     public boolean accepts(AgentTrace trace) {
         return environment!=null && !environment.agent().isBlank() && trace!=null && trace.trusted(build)
                 && environment.agent().equals(trace.receipt().snapshot());

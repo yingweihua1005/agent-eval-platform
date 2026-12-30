@@ -5,11 +5,14 @@ import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** 用例修订，由 caseId 和 revision 联合定位。 */
+/** 保存一道评测题在某次修订时的问题和判分条件。 */
 @Getter
 @Setter
 @TableName("aqp_case_revision")
 public class CaseRevision {
+
+    /** 本次实际提交人，历史记录没有作者时保留为空。 */
+    private String createdBy;
 
     /** 题目编号。 */
     private String caseId;

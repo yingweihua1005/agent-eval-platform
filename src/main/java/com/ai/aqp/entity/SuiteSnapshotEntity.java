@@ -7,7 +7,11 @@ import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** 固定题集，保存后不受题目后续修订影响。 */
+/**
+ * 保存发布时按题目顺序固定的完整用例，供后续批次复用。
+ *
+ * <p>固定题集，保存后不受题目后续修订影响。</p>
+ */
 @Getter
 @Setter
 @TableName("aqp_suite_snapshot")

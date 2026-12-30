@@ -23,55 +23,108 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 预检与提交使用同一套规则，提交时根据当前靶场配置重新生成计划。 */
+/**
+ * 核验题目和目标环境，展开重复次数，生成可在提交时复核的执行计划。
+ *
+ * <p>预检与提交使用同一套规则，提交时根据当前靶场配置重新生成计划。</p>
+ */
 @Component
 @RequiredArgsConstructor
 public class RunPlanner {
 
     private final AqpProperties properties;
     private final com.ai.aqp.config.JudgeProperties judge;
+    private final com.ai.aqp.grader.JudgePolicies policies;
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.ai.aqp.client.AskSseClient agent;
 
-    /** 判据版本与身份均参与计划摘要。无签名环境仅允许探索。 */
+    /**
+     * 获取默认目标的执行环境快照。
+     *
+     * <p>判据版本与身份均参与计划摘要。无签名环境仅允许探索。</p>
+     *
+     * @return 默认目标的环境快照，未装配问答客户端时返回 null
+     */
     public RunPlan.Environment environment() {
         return agent==null?null:environment(agent.manifest());
     }
 
-    /** 配对任务使用各自签名清单，控制端工作身份、判分策略与裁判端点始终同源。 */
+    /**
+     * 根据目标清单构建包含裁判配置的执行环境快照。
+     *
+     * <p>配对任务使用各自签名清单，控制端工作身份、判分策略与裁判端点始终同源。</p>
+     *
+     * @param manifest 被测服务返回的运行清单
+     * @return 包含裁判配置的执行环境快照
+     */
     public RunPlan.Environment environment(String manifest) {
         return new RunPlan.Environment(manifest,agent.binding(judge.url()),
-                "criteria-v3/metrics-2.2.3",judgeVersion());
+                "criteria-v4/metrics-"+com.ai.aqp.service.impl.MetricArchive.VERSION,judgeVersion());
     }
 
-    /** 将语义判分协议与裁判模型名绑定，未启用裁判时返回空串。 */
+    /**
+     * 确定当前裁判协议和模型版本，未启用时为空串。
+     *
+     * <p>将语义判分协议与裁判模型名绑定，未启用裁判时返回空串。</p>
+     *
+     * @return 当前裁判协议和模型版本，未启用时为空串
+     */
     public String judgeVersion() {
-        return judge.ready() ? "gold-v3/" + judge.model() : "";
+        if(!judge.ready())return "";
+        var p=policies.current();
+        return p.enabled() && judge.ready() && p.model().equals(judge.model())?"gold-v4/"+p.version()+"/"+p.model():"";
     }
     @org.springframework.beans.factory.annotation.Autowired
     private FrozenTargets frozenTargets;
 
-    /** 复核、全量接续及诊断使用同一套授权规则。 */
+    /**
+     * 核验计划是否仍符合当前部署与授权条件。
+     *
+     * @param plan 已冻结的执行计划
+     * @return 计划是否仍符合当前部署与授权条件
+     */
     public boolean current(RunPlan plan) {
+        // 默认任务对比当前端口、构建和环境。显式选版的任务另查目标授权，并复核控制端身份与判分配置。
         if(plan.request().versionId()==null)
             return plan.agentPort()==target().agentPort() && plan.build().equals(target().build())
                     && Objects.equals(plan.environment(),environment());
         return frozenTargets.accessible(plan) && environment(plan.environment().agent()).equals(plan.environment());
     }
 
-    /** 从已登记的真实清单解析运行部署，调用者不能传入自定义地址。 */
+    /**
+     * 查询已核验的冻结版本。
+     *
+     * <p>从已登记的真实清单解析运行部署，调用者不能传入自定义地址。</p>
+     *
+     * @param id 冻结版本编号
+     * @return 已核验的冻结版本
+     */
     public com.ai.aqp.dto.Duel.Version verified(UUID id) { return frozenTargets.checked(id); }
 
     private final CaseValidator validator;
     private final SuiteSnapshotRepository snapshots;
 
-    /** 调度和预检共用目标定义，避免执行版本漂移。 */
+    /**
+     * 读取调度和预检使用的默认目标。
+     *
+     * <p>调度和预检共用目标定义，避免执行版本漂移。</p>
+     *
+     * @return 调度和预检使用的默认目标
+     */
     public RunTarget target() {
         return new RunTarget(properties.build(), properties.agentPort(), AnswerTextGrader.VERSION);
     }
 
-    /** 先校验规模和快照，再按需读取父批次。 */
+    /**
+     * 预检普通评测批次。
+     *
+     * <p>指定版本时先核验部署清单，再用实际构建和端口生成计划。未指定版本时由通用预检流程读取默认环境。</p>
+     *
+     * @param input 评测批次的题目和执行参数
+     * @param loadParent 按编号读取父批次详情的函数
+     * @return 执行计划、试次总数和确认摘要
+     */
     public RunPreview preview(RunRequest input, Function<UUID, RunDetail> loadParent) {
         if(input.versionId()==null)return preview(input,loadParent,null,null,null);
         var v=verified(input.versionId());
@@ -79,7 +132,19 @@ public class RunPlanner {
         return preview(input,loadParent,new RunTarget(build,v.port(),target().grader()),environment(v.manifest()),null);
     }
 
-    /** 双版本只允许服务端指定已冻结的端点，沿用原有的题目、版本和执行规模限制。 */
+    /**
+     * 结合冻结目标与实验归属预检批次。
+     *
+     * <p>双版本只允许服务端指定已冻结的端点，沿用原有的题目、版本和执行规模限制。</p>
+     *
+     * @param input 评测批次的题目和执行参数
+     * @param loadParent 按编号读取父批次详情的函数
+     * @param branch 本次指定的运行目标
+     * @param frozen 预检冻结的运行环境
+     * @param arm 当前批次在双版本实验中的归属，可空
+     * @return 绑定具体部署的计划预览
+     * @throws com.ai.aqp.exception.EvaluationException 题集或来源不匹配、规模超限、复测范围无效，或金标题缺少裁判配置时
+     */
     public RunPreview preview(RunRequest input, Function<UUID, RunDetail> loadParent, RunTarget branch,
                               RunPlan.Environment frozen,RunPlan.Arm arm) {
         int total = input.items().size() * input.repeats();
@@ -87,7 +152,7 @@ public class RunPlanner {
                 .orElseThrow(EvaluationException::missing).items().equals(input.items())) {
             throw conflict("题目或修订与固定题集不一致");
         }
-        // 仅持久化修订可分段。临时题维持原有上限，避免大请求绕开题库。
+        // 2500 次上限适用于全部任务，500 题上限只针对新批次。复测时同一题的多个失败位置可能各占一行。
         if (total>2500 || (input.parentId()==null && input.items().size()>500))
             throw invalid("单任务最多 500 题、2500 试次，请按集合拆分");
         if ((total>100 || input.parentId()==null && input.items().size()>50)
@@ -99,6 +164,7 @@ public class RunPlanner {
             if (input.snapshotId()!=null || input.selection()!=null || !source.items().containsAll(input.items()))
                 throw conflict("选测内容不属于来源集合版本");
         }
+        // 部分复测的每个新位置必须唯一对应一个原试次，因此每题只展开一次，原重复序号由来源表继承。
         if (!input.sourceTrials().isEmpty() && (input.parentId() == null || input.repeats() != 1
                 || input.sourceTrials().size() != total || new HashSet<>(input.sourceTrials()).size() != total)) {
             throw invalid("请逐一指定原批失败的执行记录");
@@ -107,14 +173,24 @@ public class RunPlanner {
         if (input.parentId() != null) {
             checkParent(input, loadParent.apply(input.parentId()));
         }
+        if(branch==null && agent!=null && agent.timeoutSeconds()==0) throw conflict("默认目标已停用");
         RunTarget target = branch==null ? target() : branch;
         boolean gold = input.items().stream().anyMatch(i -> i.spec().gold() != null);
-        if (gold && !judge.ready()) throw invalid("金标回归需先配置裁判模型，仍可运行文本测试");
+        if (gold && judgeVersion().isBlank()) throw invalid("金标回归需先配置裁判模型，仍可运行文本测试");
+        // 任一题含金标时，整个计划绑定裁判协议和模型，实际调用裁判仍由每道题的金标决定。
         var plan = new RunPlan(target.build(), target.agentPort(), gold ? judgeVersion() : target.grader(), input,branch==null?environment():frozen,arm);
+        if(agent!=null && (plan.environment()==null || plan.environment().agent().isBlank()))
+            throw conflict("目标未提供有效签名，请先检查连接");
         return new RunPreview(plan, PlanCodec.digest(plan), total);
     }
 
-    /** 整批重跑严格复用原输入。部分复测逐条核对原执行，不能仅按题号去重。 */
+    /**
+     * 核对已完成父批次的执行版本和复测范围。整批重跑检查有序用例、重复次数、来源版本和快照编号，部分复测按原试次逐条核验。
+     *
+     * @param input 评测批次的题目和执行参数
+     * @param parent 父批次计划及原始试次明细
+     * @throws com.ai.aqp.exception.EvaluationException 父批次不可复测、执行版本被替换，或重跑范围与原题修订、试次状态不符时
+     */
     private void checkParent(RunRequest input, RunDetail parent) {
         var originalPlan=parent.run().plan();
         if(originalPlan.comparison()!=null) {
@@ -128,6 +204,7 @@ public class RunPlanner {
         if (!"DONE".equals(parent.run().status())) {
             throw invalid("复测只允许使用已完成批次的原题修订");
         }
+        // 整批重跑比较完整有序输入。部分复测则逐个核对所选记录是否为原批的 FAIL 或 ERROR。
         if (input.sourceTrials().isEmpty()) {
             var original = parent.run().plan().request();
             if (!original.items().equals(input.items()) || original.repeats() != input.repeats()

@@ -1,100 +1,135 @@
 package com.ai.aqp.security;
 
-import com.ai.aqp.config.AqpProperties;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.*;
+import jakarta.servlet.http.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.Base64;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** 两个互斥的本机主体。审核人只能读取与审批，禁止从其他写入口成为修订作者。 */
+/** 校验回环访问、凭据和项目授权。只把账号与授权版本存入会话，每次请求重读成员权限。 */
 @Component
+@RequiredArgsConstructor
 public class LocalAccessFilter extends OncePerRequestFilter {
+    private final ProjectAccess access;
+    private static final String API="/aqp/v1/";
+    private static final Set<String> REVIEW=Set.of(API+"console/inspections",API+"workflow/report-reviews",API+"workflow/replacements");
 
-    private final byte[] credentials;
-
-    private final byte[] reviewer;
-
-    /** 初始化评测员和可选审核人，拒绝使用相同口令。 */
-    public LocalAccessFilter(AqpProperties properties,
-            @org.springframework.beans.factory.annotation.Value("${AQP_REVIEWER_PASSWORD:}") String secret) {
-        if (!secret.isEmpty() && (secret.isBlank() || secret.length() < 16 || secret.equals(properties.password())
-                || !StandardCharsets.US_ASCII.newEncoder().canEncode(secret))) {
-            throw new IllegalArgumentException("审核口令必须独立，至少 16 个 ASCII 字符");
+    /**
+     * 有显式认证头时不回退到会话身份。
+     * @param req 本机请求
+     * @return 有效成员，认证失败为空
+     */
+    private Member resolve(HttpServletRequest req) {
+        String header=req.getHeader("Authorization");
+        if(header!=null){
+            if(!header.startsWith("Basic ")) return null;
+            try {
+                String pair=new String(Base64.getDecoder().decode(header.substring(6)),StandardCharsets.US_ASCII);
+                int split=pair.indexOf(':');
+                return split<1?null:access.authenticate(pair.substring(0,split),pair.substring(split+1),null);
+            } catch(IllegalArgumentException bad) {return null;}
         }
-        reviewer = secret.isEmpty() ? null : ("Basic " + Base64.getEncoder().encodeToString(
-                ("reviewer:" + secret).getBytes(StandardCharsets.US_ASCII))).getBytes(StandardCharsets.US_ASCII);
-        String password = properties.password();
-        credentials = ("Basic " + Base64.getEncoder().encodeToString(
-                ("evaluator:" + password).getBytes(StandardCharsets.US_ASCII))).getBytes(StandardCharsets.US_ASCII);
+        HttpSession session=req.getSession(false);
+        if(session==null || !(session.getAttribute("revision") instanceof Long version))return null;
+        return access.authenticate((String)session.getAttribute("actor"),null,version);
     }
 
-    /** 先检查本机访问条件，再解析身份并限制审核人的写操作。 */
+    /**
+     * 管理、审批、普通编辑分开授权，送审和批准共用的接口再由业务层逐动作判断。
+     * @param user 当前项目成员
+     * @param path 已校验的请求路径
+     * @param read 是否为读取
+     * @return 是否允许进入业务层
+     */
+    private boolean allowed(Member user,String path,boolean read) {
+        if(path.startsWith(API+"management/") || !read && path.matches("/aqp/v1/duels/targets(/[^/]+)?"))return user.role().equals("admin");
+        if(read || path.equals(API+"password"))return true;
+        if(REVIEW.contains(path) || path.matches("/aqp/v1/workflow/issues/[a-fA-F0-9-]{36}/correct"))return user.reviewer();
+        if(path.matches("/aqp/v1/workflow/issues/[a-fA-F0-9-]{36}/actions"))return user.editor() || user.reviewer();
+        if(path.equals(API+"workflow/reviews") || path.equals(API+"console/inspection-actions"))return user.editor() || user.reviewer();
+        return user.editor();
+    }
+
+    /**
+     * 统一登录、会话撤销、写入鉴权和请求级审计；不记录请求正文和原始认证信息。
+     * @param req 工作台请求
+     * @param res 认证状态及业务响应
+     * @param chain 后续过滤链
+     * @throws ServletException 下游处理失败
+     * @throws IOException 网络写入失败
+     */
     @Override
-    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+    protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)
             throws ServletException, IOException {
-        res.setHeader("Cache-Control", "no-store");
-        res.setHeader("Referrer-Policy", "no-referrer");
-        res.setHeader("Content-Security-Policy",
-                "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
-        // 所有页面和健康检查共用本机边界，写请求额外要求专用请求头。
-        if (!"127.0.0.1".equals(req.getRemoteAddr()) ||
-                !("127.0.0.1".equals(req.getServerName()) || "localhost".equals(req.getServerName())) ||
-                (!"GET".equals(req.getMethod()) && !"1".equals(req.getHeader("X-AQP")))) {
-            res.setStatus(403);
+        res.setHeader("Cache-Control","no-store");
+        res.setHeader("Referrer-Policy","no-referrer");
+        res.setHeader("Content-Security-Policy","default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
+        String path=req.getRequestURI();
+        boolean read="GET".equals(req.getMethod());
+        if(!"127.0.0.1".equals(req.getRemoteAddr()) || !Set.of("127.0.0.1","localhost").contains(req.getServerName())
+                || !path.matches("/[a-zA-Z0-9_./:-]*") || path.contains("//") || path.contains("..") || path.contains("/.")
+                || !read && (!"POST".equals(req.getMethod()) || !"1".equals(req.getHeader("X-AQP")))){
+            res.setStatus(403);return;
+        }
+        if(read && Set.of("/login.html","/login.js","/login.css").contains(path)){
+            chain.doFilter(req,res);return;
+        }
+        Member user;
+        try {
+            user=resolve(req);
+        } catch(org.springframework.dao.DataAccessException unavailable) {
+            // 授权库不可用时拒绝进入工作台，不能回退到旧会话。
+            res.setStatus(503);
             return;
         }
-        // 保留脚本 Basic 认证，页面改用独立会话。拒绝时不触发浏览器原生挑战框。
-        String path = req.getRequestURI();
-        if ("GET".equals(req.getMethod()) && java.util.Set.of("/login.html","/login.js","/login.css").contains(path)) {
-            chain.doFilter(req, res);
-            return;
-        }
-        if ("POST".equals(req.getMethod()) && "/auth/logout".equals(path)) {
-            if (req.getSession(false) != null) req.getSession(false).invalidate();
-            res.setStatus(204);
-            return;
-        }
-        String auth = req.getHeader("Authorization");
-        boolean basic = auth != null && MessageDigest.isEqual(credentials, auth.getBytes(StandardCharsets.US_ASCII));
-        String actor = basic ? "evaluator" : null;
-        if (auth != null && reviewer != null && MessageDigest.isEqual(reviewer, auth.getBytes(StandardCharsets.US_ASCII))) {
-            actor = "reviewer";
-        }
-        if ("POST".equals(req.getMethod()) && "/auth/login".equals(path)) {
-            if (actor == null) {
-                res.setStatus(401);
+        boolean returned=false;
+        try {
+            if(!read && "/auth/logout".equals(path)){
+                if(req.getSession(false)!=null)req.getSession(false).invalidate();
+                res.setStatus(204);return;
+            }
+            if(user==null){
+                if(read && Set.of("/","/index.html","/studio.html").contains(path))
+                    req.getRequestDispatcher("/login.html").forward(req,res);
+                else res.setStatus(401);
                 return;
             }
-            if (req.getSession(false) != null) req.getSession(false).invalidate();
-            req.getSession(true).setAttribute("actor", actor);
-            res.setStatus(204);
-            return;
-        }
-        var session = req.getSession(false);
-        // 只有未提供认证头时才沿用登录会话，显式提交的错误凭据不能回退到已有身份。
-        if (actor == null && auth == null && session != null) actor = (String) session.getAttribute("actor");
-        if (actor == null) {
-            if ("GET".equals(req.getMethod()) && ("/".equals(path) || "/index.html".equals(path) || "/studio.html".equals(path))) {
-                req.getRequestDispatcher("/login.html").forward(req,res);
-                return;
+            // 未指定项目时沿用账号所属项目。重复声明可能使代理和应用选择不同项目，统一拒绝。
+            var requested=req.getHeaders("X-AQP-Project");
+            if(requested.hasMoreElements() && (!user.project().equals(requested.nextElement()) || requested.hasMoreElements())){
+                res.setStatus(403);return;
             }
-            res.setStatus(401);
-            return;
+            if(!read && "/auth/login".equals(path)){
+                if(req.getHeader("Authorization")==null){res.setStatus(401);return;}
+                if(req.getSession(false)!=null)req.getSession(false).invalidate();
+                access.login(user);
+                req.getSession(true).setAttribute("actor",user.name());
+                req.getSession().setAttribute("revision",user.revision());
+                res.setStatus(204);return;
+            }
+            if(!allowed(user,path,read)){res.setStatus(403);return;}
+            req.setAttribute("aqp.actor",user.name());
+            req.setAttribute("aqp.member",user);
+            chain.doFilter(req,res);
+            returned=true;
+        } finally {
+            int status=!returned && !res.isCommitted() && res.getStatus()==200 ? 500 : res.getStatus();
+            if(!read || status>=400){
+                String key=req.getHeader("Idempotency-Key");
+                String id=key!=null && key.matches("[0-9a-fA-F-]{36}")?key:"";
+                // 只记匹配的路由模板。未知路径可能含有用户输入，禁止直接落库。
+                Object matched=req.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+                String action=matched instanceof String pattern?pattern:
+                    Set.of("/auth/login","/auth/logout",API+"management/settings",API+"management/users",
+                            API+"management/connection",API+"management/project",API+"password",API+"runs",
+                            API+"console/handoffs",API+"duels/targets",API+"workflow/reviews").contains(path)
+                            || REVIEW.contains(path)?path:"访问被拒绝";
+                access.log(user==null?"匿名":user.name(),action.substring(0,Math.min(120,action.length())),id,status,
+                        status>=500?"服务异常":status==403?"权限不足":status==401?"认证失败":status>=400?"请求被拒绝":"");
+            }
         }
-        if ("reviewer".equals(actor) && !"GET".equals(req.getMethod())
-                && !("POST".equals(req.getMethod()) && path.matches("/aqp/v1/workflow/issues/[a-fA-F0-9-]{36}/correct"))
-                && !java.util.Set.of(
-                "/aqp/v1/workflow/reviews","/aqp/v1/workflow/report-reviews","/aqp/v1/workflow/replacements").contains(path)) {
-            res.setStatus(403);
-            return;
-        }
-        req.setAttribute("aqp.actor", actor);
-        chain.doFilter(req, res);
     }
 }

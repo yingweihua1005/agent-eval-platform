@@ -22,7 +22,7 @@ def issue():
 
 def replay(page, source):
     """按失败的确切试次复现。新位置必须绑定原位置，且不允许切到默认靶场。"""
-    page.goto(ORIGIN+'/studio.html#issues/'+read('issue'))
+    page.goto(ORIGIN+'/#issues/'+read('issue'))
     click(page,'原报告与单项复测')
     click(page,'原版本单项复测')
     expect(page.locator('dialog')).to_contain_text(source['job']['request']['baseline'])
@@ -67,7 +67,15 @@ def verify_fix(page):
     """原配置必须被拒绝。修复候选完整复验通过后才合并全部回归保护项。"""
     q = read('job')['request']
     path = '/workflow/issues/'+read('issue')+'/'
-    page.goto(ORIGIN+'/studio.html#issues/'+read('issue'))
+    page.goto(ORIGIN+'/#issues/'+read('issue'))
+    for step in ['确认问题','开始修复','提交复验']:
+        click(page,step)
+        page.fill('#issueNote',step+'，核对候选主助手工具清单及执行回执')
+        if step=='提交复验':
+            page.fill('#issueFix','候选主助手启用真实求和工具，验证参数与返回值')
+        with page.expect_response(lambda r:r.url.endswith('/actions')) as res:
+            page.locator('#modal [data-act="biz-update"]').click()
+        assert res.value.status==200
     click(page,'按原标准复验')
     page.fill('#fix','候选主助手启用真实求和工具，验证参数与返回值')
     page.select_option('#fixVersion',q['baseline'])
@@ -79,10 +87,10 @@ def verify_fix(page):
     shot(page,'fix')
     check = done(submit(page,path+'verify','运行修复复验','fix')['runId'])
     assert check['counts']=={'PASS':1}
-    page.goto(ORIGIN+'/studio.html#issues/'+read('issue'))
-    click(page,'沉淀并全量回归')
+    page.goto(ORIGIN+'/#issues/'+read('issue'))
+    click(page,'加入回归测试集并全量验证')
     shot(page,'merge')
-    full = done(submit(page,path+'regress','冻结并运行全量','full')['runId'])
+    full = done(submit(page,path+'regress','保存回归测试集版本并运行全量','full')['runId'])
     for r in [check,full]:
         plan = r['detail']['run']['plan']
         assert plan['agentPort']==int(os.environ['AQP_CANDIDATE_PORT']) and plan['request']['versionId']==q['candidate']
@@ -97,7 +105,7 @@ def approve(browser, full):
     with page.expect_response(lambda r:r.url.endswith('report-reviews')) as res:
         click(page,'转待观察')
     assert res.value.status==200
-    page.goto(ORIGIN+'/studio.html#issues/'+read('issue'))
+    page.goto(ORIGIN+'/#issues/'+read('issue'))
     expect(page.locator('main')).to_contain_text('待观察')
     shot(page,'observed')
     save('observed',issue())
@@ -107,9 +115,9 @@ def recheck(page):
     """只有操作人明确要求时才能重核失败的全量，旧结论和旧证据必须保留。"""
     if (OUT/'second-full.json').exists() or issue()['state']!='其他保护项阻断':
         raise ValueError('未处于本轮允许再次核对的状态')
-    page.goto(ORIGIN+'/studio.html#issues/'+read('issue'))
+    page.goto(ORIGIN+'/#issues/'+read('issue'))
     click(page,'重新核对全量回归')
-    receipt = submit(page,'/regress','冻结并运行全量','second-full')
+    receipt = submit(page,'/regress','保存回归测试集版本并运行全量','second-full')
     report = done(receipt['runId'])
     previous = read(read('full')['runId'])
     # 只复核同一候选与同一组合的保护项，报告编号可以不同。
@@ -140,8 +148,8 @@ def main():
         else:
             click(page,'并排查看')
             click(page,'原报告与失败归因')
-            click(page,'归因 / 回原单')
-            page.fill('#owner','本机验收')
+            click(page,'登记或查看问题')
+            page.select_option('#owner','evaluator')
             page.fill('#cause','基线未向主助手提供求和工具，缺少原始调用回执')
             submit(page,'/workflow/issues','记录并查看问题单','issue')
             expect(page.locator('main')).to_contain_text('原报告与单项复测')

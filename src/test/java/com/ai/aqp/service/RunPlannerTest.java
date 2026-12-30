@@ -17,23 +17,33 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-/** 预检守住批量边界，禁止矛盾规则、重复选题和伪造复测来源。 */
+/**
+ * 验证预检对规模、判据、重复题目与复测来源的检查。
+ *
+ * <p>预检守住批量边界，禁止矛盾规则、重复选题和伪造复测来源。</p>
+ */
 class RunPlannerTest {
 
     private final RunPlanner planner = new RunPlanner(
             new AqpProperties("test-password-1234", 8080, "", "", "test"),
-            new com.ai.aqp.config.JudgeProperties("", "", ""), new CaseValidator(mock(CaseRevisionRepository.class)), mock(SuiteSnapshotRepository.class));
+            new com.ai.aqp.config.JudgeProperties("", "", ""), mock(com.ai.aqp.grader.JudgePolicies.class), new CaseValidator(mock(CaseRevisionRepository.class)), mock(SuiteSnapshotRepository.class));
     private final List<CaseItem> cases = IntStream.range(0, 51)
             .mapToObj(i -> new CaseItem(null, 0, new CaseSpec("问题" + i, List.of("词"), List.of()))).toList();
 
-    /** 通过预检入口验证请求，隔离实际执行。 */
+    /**
+     * 预检不带父批次的新任务，若计划器尝试读取父记录则立即令测试失败。
+     *
+     * @param items 按提交顺序排列的用例
+     * @param repeats 每题重复执行次数
+     * @return 通过计划校验的批次预览
+     */
     private RunPreview preview(List<CaseItem> items, int repeats) {
         return planner.preview(new RunRequest(items, repeats, null, List.of(), null), id -> {
             throw new AssertionError("新批次不应读取父记录");
         });
     }
 
-    /** 派发前检查题目数和展开后的试次数。 */
+    /** 验证临时题新批次允许 50 题各执行两次，超出 50 题或 100 个试次均被拒绝。 */
     @Test
     void limitsAreCheckedBeforeEnqueue() {
         assertThat(preview(cases.subList(0, 50), 2).total()).isEqualTo(100);

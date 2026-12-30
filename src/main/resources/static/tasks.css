@@ -1,0 +1,171 @@
+/* 用例列表优先保留问题、答案的阅读宽度，操作按行排列。 */
+.set-page .set-list{margin:0 0 14px;padding:0;border:0}
+.set-list summary,.set-tabs a,.shortcuts a{color:#2553ac;text-decoration:none;font-weight:600}
+.set-head,.set-filters,.set-tabs,.set-ops,.case-name{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
+.set-head h2,.set-head p,.set-filters label,.set-filters input,.set-filters select{margin:0}
+.set-head h2{font-size:19px;overflow-wrap:anywhere}
+.set-tabs{border-bottom:1px solid #dce4f2;margin:8px 0 16px;gap:24px}
+.set-tabs a{padding:9px 0;color:#566785;border-bottom:3px solid transparent}
+.set-tabs a[aria-current],.set-tabs a:hover{color:#1557cf;border-color:#2464dd}
+.set-filters{padding:12px;background:#f5f8fd;border-radius:9px;margin:12px 0}
+.set-filters>input{flex:1 1 180px;width:auto;min-width:0}
+.set-filters label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.set-filters select{max-width:170px;width:auto}
+#setCount{color:#506482}
+#setRows table{table-layout:fixed;min-width:0}
+#setRows td,#setRows th{min-width:0;padding:14px 10px;vertical-align:top;white-space:normal}
+#setRows th:first-child{width:29%}
+#setRows th:nth-child(2){width:32%}
+#setRows th:nth-child(3){width:13%}
+#setRows th:nth-child(4){width:11%}
+.set-ops{gap:6px 12px}
+.set-ops button.link,.case-name button.link{padding:0;margin:0;line-height:1.65;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.case-name{align-items:flex-start;flex-wrap:nowrap;gap:9px}
+.case-name button.link{color:#182f57;font-weight:600}
+.case-name input{margin:5px 0;flex:none}
+.case-name>div{min-width:0}
+.expect-line{margin:0 0 6px;overflow-wrap:anywhere;color:#243758;white-space:pre-wrap}
+.expect-line b{display:inline-block;color:#416383;font-size:12px;margin-right:8px;background:#edf3fa;padding:1px 6px;border-radius:4px}
+.expected-box{background:#f6f9fd;border-radius:10px;padding:16px;margin:14px 0}
+.expected-box h3{margin:0 0 10px}
+[data-filter-table]{max-width:440px;margin:10px 8px 2px 0}
+#scopePreview details{background:#f5f8ff;padding:12px;border-radius:8px}
+#scopePreview .tbl{max-height:330px}
+.shortcuts{gap:18px;margin:14px 0}
+.shortcuts a:hover{text-decoration:underline}
+#page [hidden]{display:none!important}
+@media(max-width:960px){
+ #setRows table,#setRows tbody,#setRows tr,#setRows td{display:block;width:100%;max-width:none}
+ #setRows thead{display:none}
+ #setRows tr{border-top:1px solid #d9e3f2;padding:12px 0}
+ #setRows td{border:0;padding:5px 0}
+ #setRows td:not(:first-child)::before{content:attr(data-label);display:block;color:#657797;font-size:12px;margin-bottom:4px}
+ .set-filters>input{flex-basis:100%;width:100%}
+ .set-filters select{max-width:45vw}
+ .set-filters{gap:10px}
+ .set-page .bar{flex-wrap:wrap}
+ .set-ops{gap:20px}
+}
+/* 维护入口按需展开，首屏优先展示用例和标准。 */
+.set-strip,.set-limits>div{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.set-strip{justify-content:space-between;border-bottom:1px solid #dce4f2;padding:8px 0}
+.set-strip .bar,.set-strip details,.set-strip .set-tabs,.set-limits{margin:0;border:0;padding:0}
+.set-strip .set-tabs a{padding:6px 0}
+.set-strip .bar{gap:8px}
+.set-tools{position:relative}
+.set-tools summary{border:1px solid #cdd7e7;border-radius:7px;padding:7px 12px;color:#24426b}
+.set-tools[open]>.bar{position:absolute;right:0;top:calc(100% + 5px);background:#fff;box-shadow:0 8px 28px #213e6726;border:1px solid #dce4f2;border-radius:10px;padding:6px;z-index:4;width:180px;display:grid;gap:0}
+.set-tools .bar button{border:0;text-align:left}
+.set-page:has(.set-tools[open]){overflow:visible}
+.set-limits summary{display:none}
+.set-page .set-filters{margin-bottom:0}
+#setRows .expect-line b{font-weight:500}
+@media(max-width:960px){
+ .set-limits summary{display:list-item}
+ .set-limits[open]{flex-basis:100%}
+ .set-limits[open]>div{padding-top:8px}
+ .set-tools[open]>.bar{left:0;right:auto}
+ .set-strip .bar button,.set-tools summary{padding:7px 10px;font-size:13px}
+ .set-strip>.bar{flex-wrap:wrap}
+ .set-page .set-filters{padding:9px}
+ .set-page .set-filters>input{flex:1 1 138px;padding:7px}
+ .set-page .set-head{gap:2px}
+ .set-page .set-head h2{font-size:16px}
+ .set-head p,#setCount{font-size:12px}
+ .set-page .set-list{margin-bottom:6px}
+}
+/* 侧边栏既保留分组入口，又能在不离开当前表单的情况下查找其他页面。 */
+#side .nav-group{display:grid;grid-template-columns:minmax(0,1fr) 32px;align-items:center}
+#side .nav-group>a{height:39px;margin:2px 0;gap:9px;padding:0 9px}
+#side .nav-group:not(:has(.branch-toggle))>a{grid-column:1/-1}
+#side .branch-toggle{background:none;padding:4px;border:0;color:#496184;font-size:18px;line-height:1.1;height:33px}
+#side .branch-toggle[aria-expanded=true]{transform:rotate(180deg)}
+#side .branch-items{grid-column:1/-1;margin:3px 0 8px 16px;border-left:1px solid #dce6f5;padding-left:9px}
+#side .branch-items button{display:block;color:#526582;border:0;padding:7px 9px;font-size:13px;text-align:left;font-weight:500;line-height:1.45;width:100%;margin:1px 0}
+#side .branch-items button[aria-current],#side .branch-toggle:hover{color:#155bd2;background:#eff5ff;font-weight:650}
+#page .bank-page td .link,.review-question button.link,#page .batch-list .clip{white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.55}
+#page .bank-page [data-revision]>.link,.review-question button.link{font-weight:600;color:#1a3761}
+#page .bank-page [data-revision]>.link:hover,.review-question button.link:hover{color:#155bd2;text-decoration:underline}
+#page .clip{white-space:normal;overflow-wrap:anywhere;max-height:none}
+#page .bank-page td:first-child:has([name=bank]){min-width:50px;width:6%}
+#page .bank-page [data-revision]{min-width:165px}
+#page .bank-page td:last-child{width:17%}
+#page #bankActions:not(.has-selection) button:not([data-act=all],[data-act=whole],[data-act=group]){display:none}
+#page .responsive-data tr:has(.none) td{white-space:normal}
+#page .batch-list .ratecell{width:auto}
+#page .batch-list td{min-width:75px}
+#page .batch-list td:first-child{min-width:110px}
+#page .batch-list td:last-child{min-width:84px}
+#page .batch-list .link{white-space:normal;text-align:left}
+#page .review-question{max-width:580px}
+@media(max-width:760px){
+ #page .heading{gap:8px;margin-bottom:10px}
+ #page .heading p{font-size:12px}
+ #page .heading .bar:empty{display:none}
+ #page .bar.stick{position:static}
+ #page .stick.has-selection{position:sticky;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;padding-block:9px}
+ #page .stick.has-selection>*{flex:none}
+ #page .bank-page [data-revision]{min-width:0}
+ #page #bizFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #page #bizFilters label{font-size:12px}
+ #page #bizFilters select{margin:1px 0;padding:5px}
+ #page .responsive-data:not(#setRows table),#page .responsive-data:not(#setRows table) tbody,dialog .responsive-data,dialog .responsive-data tbody{display:block;width:100%;min-width:0}
+ :is(#page,dialog) table.responsive-data:not(#setRows table) thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+ :is(#page,dialog) table.responsive-data:not(#setRows table) tr{display:block;border-top:1px solid #dce5f1;padding:10px 0}
+ :is(#page,dialog) table.responsive-data:not(#setRows table) td{display:block;min-width:0;width:100%;max-width:none;padding:5px 0;border:none;overflow-wrap:anywhere;white-space:normal}
+ :is(#page,dialog) table.responsive-data:not(#setRows table) td[data-title]{padding-left:88px;position:relative;min-height:32px}
+ :is(#page,dialog) table.responsive-data td[data-title]::before{position:absolute;top:6px;left:0;content:attr(data-title);width:82px;font-size:12px;font-weight:500;color:#536b8c}
+ :is(#page,dialog) table.responsive-data td button{white-space:normal;text-align:left}
+ :is(#page,dialog) table.responsive-data .clip{white-space:normal;max-width:none}
+ #page .batch-filters{gap:8px;margin:0}
+ #page .batch-filters label{min-width:0;max-width:100%;flex:1 1 115px}
+ #page .batch-filters label:first-child{flex-basis:100%}
+ #page .batch-filters input,#page .batch-filters select{padding:6px;margin-top:2px;min-width:0}
+ #page .batch-list .bar{gap:6px}
+ #page .batch-list button:not(.link){padding:7px 9px}
+ #page .batch-list .bar b,#page .batch-list .bar small{font-size:12px}
+ #page .batch-list .bar small{display:none}
+ #page .bank-page .row input{width:100%}
+}
+
+/* 保护范围仅显示数量，切换范围统一使用侧栏。 */
+.reg-scope{font-size:13px;margin:0 0 12px}
+.next-action,.reg-fields{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.next-action{margin:0 0 16px;padding:12px 16px;border:1px solid var(--border);border-radius:12px}
+.next-action{background:#f1f7ff;border-color:#d6e6ff;color:#334e74;font-size:13px}
+.next-action strong{color:#1459bc}
+.next-action>span{flex:1 1 280px}
+.next-action .bar{margin:0;gap:6px}
+.reg-fields{align-items:end;gap:16px}
+.reg-fields label{min-width:0;flex:1 1 285px;margin:0}
+.reg-fields select{width:100%;max-width:100%;margin-bottom:0}
+.reg-plan p{margin:10px 0 0;font-size:13px}
+.reg-plan .reg-warn{color:#8a450d;background:#fff4df;padding:9px 12px;border-radius:7px}
+.reg-items td:first-child{width:33%}
+.reg-items td:nth-child(2){width:21%}
+.reg-items td button.link{white-space:normal;text-align:left}
+@media(max-width:700px){
+ .next-action{padding:10px;gap:6px}
+ .reg-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .reg-fields button{width:100%}
+}
+
+/* 问题库、修复与复验共用表格。较长的质检原始对话在详情中完整显示。 */
+.ticket-filters{display:grid;grid-template-columns:minmax(200px,2fr) repeat(3,minmax(116px,1fr)) auto;gap:12px;align-items:end;margin:16px 0}
+.ticket-filters label,.ticket-filters :is(select,input){min-width:0;margin-bottom:0}
+.ticket-filters :is(select,input){width:100%}
+.ticket-list td:first-child{width:42%}
+.ticket-list td:first-child button.link{font-weight:600;text-align:left;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ticket-list td:first-child small{display:block;margin-top:5px}
+.ticket-list td:last-child{min-width:125px}
+.ticket-list td:last-child button:not(.link){color:#1555bd;background:#f3f7ff}
+.ticket-list td:nth-child(4),.issue-evidence p{overflow-wrap:anywhere;white-space:pre-line}
+.issue-evidence details{margin-top:12px}
+.issue-evidence .bar span,#issueCount{font-size:13px;color:#526986}
+#page:has(.issue-evidence) h1{font-size:20px;white-space:pre-line;overflow-wrap:anywhere}
+#page:has(.issue-evidence) .heading>div:first-child{min-width:0;flex:1 1 490px}
+@media(max-width:1024px){
+ .ticket-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .ticket-filters button{justify-self:start}
+ .ticket-list td:first-child button.link{white-space:normal}
+}

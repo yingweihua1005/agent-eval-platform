@@ -7,37 +7,88 @@ import java.util.*;
 import java.util.regex.*;
 import static com.ai.aqp.exception.EvaluationException.invalid;
 
-/** 声明式文本判据。所有偏移都指向原回答，标准化只用于比较，绝不改写原答。 */
+/**
+ * 校验和执行文本断言，定位原始回答中的匹配区间并汇总判定。
+ *
+ * <p>声明式文本判据。所有偏移都指向原回答，标准化只用于比较，绝不改写原答。</p>
+ */
 public final class AssertionEngine {
+    /** 中文数词与数字之间的换算表。 */
     private static final String DIGITS="零一二三四五六七八九";
+    /** 用于识别否定语境的表达。 */
     private static final Pattern NEG=Pattern.compile("(并非|并不|不是|不再|不|非|没有|未|不得|无法|不可|禁止|超过|大于|小于|少于|多于|至少|最多|高于|低于|不足|约|[-+])$");
-    /** 仅使用静态纯函数。 */
+    /** 限制实例化，统一通过静态入口校验配置和执行文本断言。 */
     private AssertionEngine() {}
 
-    /** 区分纯参考项和能独立决定通过的断言。 */
+    /**
+     * 一组文本断言的汇总结论。
+     *
+     * <p>区分纯参考项和能独立决定通过的断言。</p>
+     *
+     * @param checks 逐条检查结果
+     * @param passed 组合规则是否通过
+     * @param hasHard 是否包含硬性条件
+     */
     public record Result(List<RuleCheck> checks,boolean passed,boolean hasHard) {}
 
-    /** 对用户正则施加全匹配过程的读取预算，超限停止，禁止回溯拖死执行线程。 */
+    /**
+     * 为正则匹配提供限制读取次数的字符序列。
+     *
+     * <p>对用户正则施加全匹配过程的读取预算，超限停止，禁止回溯拖死执行线程。</p>
+     */
     private static final class Guard implements CharSequence {
+        /** 用于匹配的原始字符序列。 */
         final String input;
+        /** 正则匹配还允许读取字符的次数。 */
         int budget=400_000;
-        /** 保存不可变原文。 */
+        /**
+         * 创建按读取次数限制匹配开销的文本视图。
+         *
+         * <p>保存不可变原文。</p>
+         *
+         * @param input 要限制访问次数的原始字符序列
+         */
         Guard(String input) {this.input=input;}
-        /** 返回原始 UTF-16 长度。 */
+        /**
+         * 读取受限字符序列的长度。
+         *
+         * <p>返回原始 UTF-16 长度。</p>
+         *
+         * @return 受限字符序列的长度
+         */
         public int length(){return input.length();}
-        /** 每次正则引擎访问字符都消耗预算。 */
+        /**
+         * 在匹配预算内读取指定位置的字符。
+         *
+         * @param i 字符下标
+         * @return 指定位置的字符
+         */
         public char charAt(int i) {
             if (--budget<0) throw new IllegalStateException("正则超出执行预算");
             return input.charAt(i);
         }
-        /** 只用于输出已经匹配的片段。 */
+        /**
+         * 返回原文的指定子序列，读取预算只在当前视图的 charAt 中扣减。
+         *
+         * @param start 起始下标，包含该位置
+         * @param end 结束下标，不包含该位置
+         * @return 指定范围的字符序列
+         */
         public CharSequence subSequence(int start,int end){return input.subSequence(start,end);}
     }
 
-    /** 入库前拒绝空范围、隐式工具参数及无法执行的表达式。 */
+    /**
+     * 校验文本断言配置及匹配表达式。
+     *
+     * <p>入库前拒绝空范围、隐式工具参数及无法执行的表达式。</p>
+     *
+     * @param spec 评测用例，包含问题、文本规则和可选的金标与结构化判据
+     * @throws com.ai.aqp.exception.EvaluationException 工具与参数不匹配、标注缺失，或正则、数值范围及语境配置无效时
+     */
     public static void validate(CaseSpec spec) {
         var c=spec.criteria();
         if(c==null) return;
+        if(c.calls()!=null && c.tool()!=null)throw invalid("工具序列和单工具不可同时指定");
         if(c.parameters()!=null && (c.tool()==null || "NONE".equals(c.tool()))) throw invalid("参数需要指定工具");
         if(c.documents()!=null && c.documents().isEmpty() || c.k()!=null && c.documents()==null)
             throw invalid("请填写非空文档标注");
@@ -61,7 +112,12 @@ public final class AssertionEngine {
         }
     }
 
-    /** 保留否定、不等式和单位，不做无依据的同义词替换。只转换单位前的短中文整数。 */
+    /**
+     * 将单位前的中文短整数转换为十进制文本。先把“两”换成“二”，再处理个位数和十位数，其他格式保留替换后的文本。
+     *
+     * @param token 待解析的数字文本
+     * @return 用于比较的数字表示
+     */
     private static String number(String token) {
         if(token.matches("[0-9.]+"))return token;
         token=token.replace('两','二');
@@ -72,11 +128,19 @@ public final class AssertionEngine {
                 (token.length()==pos+1?0:DIGITS.indexOf(token.charAt(pos+1))));
     }
 
-    /** 映射每个规范化字符到原回答位置，以便界面定位命中。 */
+    /** 保存规范化回答及其字符到原文位置的映射。 */
     private static final class Text {
+        /** 处理全半角、空白和数字后的匹配文本。 */
         final String value;
+        /** 从规范化下标到原回答位置的对应表。 */
         final List<Integer> positions=new ArrayList<>();
-        /** 逐字处理全半角和空白，按完整数词转换，避免把一百六误认成六。 */
+        /**
+         * 建立规范化文本与原回答之间的位置映射。
+         *
+         * <p>逐字处理全半角和空白，按完整数词转换，避免把一百六误认成六。</p>
+         *
+         * @param raw 尚未规范化的原始回答
+         */
         Text(String raw) {
             var b=new StringBuilder();
             var parts=Pattern.compile("[零一二三四五六七八九两十百千万亿]+(?=\\s*(?:小时|分钟|年|天|月|秒|元|次|日))|.",Pattern.DOTALL).matcher(raw);
@@ -87,13 +151,22 @@ public final class AssertionEngine {
                         && raw.substring(parts.end(),Math.min(raw.length(),parts.end()+10)).matches("(?s)\\s*(小时|分钟|年|天|月|秒|元|次|日).*"))
                     token=number(token);
                 b.append(token);
+                // 规范化后长度可能变化，同一段产生的字符都映射到该段原文的起点，供报告定位。
                 for(int i=0;i<token.length();i++) positions.add(parts.start());
             }
             value=b.toString();
         }
     }
 
-    /** 对正向断言，否定语境和部分数字命中都不能算满足；禁止项则保守拦截。 */
+    /**
+     * 检查规范化命中的数字边界。禁用项也检查边界，正向项另查左侧否定语和数字后的“以上”“以下”。
+     *
+     * @param s 待检查的回答文本
+     * @param start 起始下标，包含该位置
+     * @param end 结束下标，不包含该位置
+     * @param ban 是否检查禁用项
+     * @return 命中片段是否满足当前规则的上下文要求
+     */
     private static boolean qualified(String s,int start,int end,boolean ban) {
         if(start>0 && Character.isDigit(s.charAt(start)) && "0123456789.零一二三四五六七八九十百千万亿".indexOf(s.charAt(start-1))>=0)return false;
         if(end<s.length() && Character.isDigit(s.charAt(end-1)) && Character.isDigit(s.charAt(end)))return false;
@@ -103,8 +176,13 @@ public final class AssertionEngine {
         return !Character.isDigit(s.charAt(start)) || !s.substring(end).startsWith("以上") && !s.substring(end).startsWith("以下");
     }
 
-    /** 在原始分句内找语境，避免把复审间隔、重拨时限当成主问题的答案。
-     *  语境可以在数字前后；相同语境内有相互冲突的值时仍保守拦截。
+    /**
+     * 未设置锚点时直接放行。否则在命中位置所在的原始分句中去掉星号，检查是否包含指定锚点。
+     *
+     * @param answer 本轮生成的回答正文
+     * @param offset 原回答中的字符下标
+     * @param anchor 待匹配的定位文本
+     * @return 命中位置是否在指定锚点的作用范围内
      */
     private static boolean scoped(String answer,int offset,String anchor) {
         if(anchor==null)return true;
@@ -115,9 +193,19 @@ public final class AssertionEngine {
         return answer.substring(left,right).replace("*","").contains(anchor);
     }
 
-    /** 返回原文位置，数值规则在有多个冲突数值时保守判为不满足。 */
+    /**
+     * 定位规则在回答原文中的命中位置，未命中时为负一。
+     *
+     * <p>返回原文位置，数值规则在有多个冲突数值时保守判为不满足。</p>
+     *
+     * @param rule 当前文本匹配规则
+     * @param answer 本轮生成的回答正文
+     * @param text 规范化文本及原文位置映射
+     * @return 规则在回答原文中的命中位置，未命中时为负一
+     */
     private static int locate(Criteria.Rule rule,String answer,Text text) {
         String expr=rule.value();
+        // 整句和正则直接用原文匹配，只有规范化文本和范围匹配会继续检查上下文。
         if("EXACT".equals(rule.type()))return answer.strip().equals(expr.strip())?answer.indexOf(expr.strip()):-1;
         if("REGEX".equals(rule.type())) {
             Matcher m=Pattern.compile(expr).matcher(new Guard(answer));
@@ -135,13 +223,23 @@ public final class AssertionEngine {
                 var v=new BigDecimal(m.group(1));
                 valid=valid && v.compareTo(rule.min())>=0 && v.compareTo(rule.max())<=0;
             }
+            // 正向判据遇到上下文冲突就停止，避免从同一回答的多次提及中只挑有利的一处。
             if(!valid && !ban)return -1;
+            // 保留最后一次有效匹配的原文位置。禁用项即使另有无效匹配，先前命中仍然生效。
             if(valid) hit=text.positions.get(m.start());
         }
         return hit;
     }
 
-    /** ANY 只组合正向必选项，所有禁用项独立生效，参考项仅保留判定证据。 */
+    /**
+     * 执行用例的文本断言。
+     *
+     * <p>ANY 只组合正向必选项，所有禁用项独立生效，参考项仅保留判定证据。</p>
+     *
+     * @param criteria 要执行的文本判据
+     * @param answer 本轮生成的回答正文
+     * @return 逐项检查结果与组合判定
+     */
     public static Result check(Criteria criteria,String answer) {
         var text=new Text(answer);
         var checks=new ArrayList<RuleCheck>();
@@ -154,7 +252,9 @@ public final class AssertionEngine {
             if(rule.anchor()!=null)detail+="语境「"+rule.anchor()+"」 · ";
             try {at=locate(rule,answer,text);}
             catch(IllegalStateException e) {at=-2;detail+="超出正则预算 · ";}
+            // 正则超出预算记为 -2，连禁用项也不能据此判为安全。普通未匹配才按 -1 处理。
             boolean ok=at!=-2 && ((at>=0)!=ban);
+            // BAN 全部通过是前提，ALL 和 ANY 只合并 MUST，BONUS 不进入硬性条件计数。
             if(ban) {bans++;valid&=ok;}
             if("MUST".equals(rule.role())) {n++;if(ok)matched++;}
             checks.add(new RuleCheck(rule.value(),!ban,ok,Math.max(-1,at),rule.type(),rule.role(),

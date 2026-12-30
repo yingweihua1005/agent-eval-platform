@@ -2,6 +2,8 @@
 from playwright.sync_api import sync_playwright, expect
 from live_support import *
 from recompute_duel import verify_duel
+from check_access import login as login_member
+from getpass import getpass
 
 
 def register(page):
@@ -15,10 +17,10 @@ def register(page):
         page.select_option('#dvPort',str(port))
         click(page,'检测并登记')
         expect(page.locator('dialog')).not_to_be_visible()
-        page.locator('main tr').filter(has_text=name).get_by_text('检测并冻结版本',exact=True).first.click()
+        page.locator('main tr').filter(has_text=name).get_by_text('检测并保存版本',exact=True).first.click()
         page.fill('#dvVersion',name+'版')
         page.fill('#dvNote',note)
-        click(page,'冻结版本')
+        click(page,'保存固定版本')
         expect(page.locator('dialog')).not_to_be_visible()
         expect(page.locator('main')).to_contain_text(name+'版')
     shot(page,'targets')
@@ -59,7 +61,7 @@ def finished(job):
 
 def compare(page,base,candidate,suite):
     """先验证缺少工具判据的题集，再跑全量。记录关窗后的自动刷新和真实下载。"""
-    page.goto(ORIGIN+'/studio.html#duels')
+    page.goto(ORIGIN+'/#duels')
     page.fill('#dvTitle','独立工程 · 工具范围对照')
     page.select_option('#dvBase',base['id'])
     page.select_option('#dvNext',candidate['id'])
@@ -68,7 +70,7 @@ def compare(page,base,candidate,suite):
         click(page,'核对版本差异 →')
         page.check('input[name=factor][value=mainTools]')
         with page.expect_response(lambda r:r.url.endswith('/duels/plan')) as res:
-            click(page,'预检两侧计划')
+            click(page,'运行前检查两侧计划')
         preview = save('preview-'+snap['id'],res.value.json())
         if snap['id']!=suite['id']:
             assert not preview['coverage']['sufficient']
@@ -113,7 +115,10 @@ if __name__=='__main__':
     save('pre-duel',api('workflow'))
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='chrome',headless=True)
+        # 登记目标需管理员权限，随后恢复普通评测身份，不扩大发起批次的权限。
+        manager = login_member(browser,os.environ.get('AQP_ADMIN_USER','admin'),getpass('登记目标的管理员密码：'),'targets')
+        base,candidate = register(manager)
+        manager.context.close()
         page = login(browser,'targets')
-        base,candidate = register(page)
         compare(page,base,candidate,tool_case())
         browser.close()

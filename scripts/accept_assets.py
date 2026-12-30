@@ -13,7 +13,10 @@ def customer_case(index):
 
 def navigate(page, path):
     """从左侧导航进入评测资产。"""
-    page.locator('aside a[href="#'+path+'"]').click()
+    item=page.locator('#side [data-id="'+path+'"]')
+    if not item.is_visible():
+        page.locator('#side a[href="#bank"]').click()
+    item.click()
 
 
 def assets(browser):
@@ -33,6 +36,7 @@ def assets(browser):
     click(ed,'＋ 新建金标集')
     ed.fill('#title','客服金标 · 独立部署验收')
     click(ed,'保存草稿')
+    ed.locator('.set-tools summary').click()
     click(ed,'新增用例')
     x = customer_case(10)
     ed.fill('#q',x['q'])
@@ -42,12 +46,13 @@ def assets(browser):
     ed.fill('#need','\n'.join(x['need']))
     ed.fill('#ban','\n'.join(x['ban']))
     click(ed,'保存草稿')
-    expect(ed.locator('main')).to_contain_text('草稿成员 · 1 题')
-    click(ed,'导入到本集')
+    expect(ed.locator('main')).to_contain_text('显示 1 题')
+    ed.locator('.set-tools summary').click()
+    click(ed,'批量导入')
     raw = json.dumps(customer_case(0),ensure_ascii=False)
     ed.locator('#file').set_input_files(dict(name='customer-gold.jsonl',mimeType='application/json',buffer=raw.encode()))
     expect(ed.locator('#raw')).to_have_value(raw)
-    click(ed,'预检数据')
+    click(ed,'检查导入数据')
     click(ed,'确认导入 1 项')
     expect(ed.locator('main')).to_contain_text('已选 1 题')
     click(ed,'选择可见')
@@ -57,7 +62,7 @@ def assets(browser):
     save('export',json.loads(text))
     navigate(ed,'import')
     ed.fill('#raw',text)
-    click(ed,'预检数据')
+    click(ed,'检查导入数据')
     expect(ed.locator('#preview')).to_contain_text('共 2 项 · 可新增 0 项')
     shot(ed,'deduplicate')
     navigate(ed,'bank')
@@ -72,10 +77,11 @@ def assets(browser):
         click(rv,'审核通过')
         expect(rv.locator('dialog')).not_to_be_visible()
     navigate(ed,'GOLD')
-    expect(ed.locator('main')).to_contain_text('草稿成员 · 2 题')
+    expect(ed.locator('main')).to_contain_text('显示 2 题')
     shot(ed,'gold')
-    click(ed,'冻结版本')
-    click(ed,'运行全量')
+    click(ed,'保存版本')
+    click(ed,'确认保存版本')
+    click(ed,'运行评测')
     with ed.expect_response(lambda r:r.url.endswith('/aqp/v1/runs') and r.request.method=='POST') as req:
         click(ed,'确认运行 2 次')
     return save('initial',req.value.json()['runId'])

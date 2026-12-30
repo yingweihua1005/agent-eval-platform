@@ -19,7 +19,8 @@ spring:
   application:
     name: agent-eval-platform
   datasource:
-    url: jdbc:mysql://127.0.0.1:${AQP_DB_PORT:3306}/aqp_control?serverTimezone=UTC
+    # 旧部署未指定库名时沿用原库，防止启动时误切到空库。
+    url: jdbc:mysql://127.0.0.1:${AQP_DB_PORT:3306}/${AQP_DB_NAME:aqp_control}?serverTimezone=UTC
     username: ${AQP_DB_USER:aqp}
     password: ${AQP_DB_PASSWORD}
   flyway:

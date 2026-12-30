@@ -25,30 +25,59 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.springframework.stereotype.Component;
 
-/** 每次调用建立新会话。只接收问题和执行编号，客户端拿不到判分规则。 */
+/**
+ * 通过 SSE 向被测 Agent 提问，核对会话历史，验证执行回执并补充诊断用量。
+ *
+ * <p>每次调用建立新会话。只接收问题和执行编号，客户端拿不到判分规则。</p>
+ */
 @Component
 public class AskSseClient {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** 一次响应最多允许读取的字节数。 */
     private static final int MAX_BYTES = 2 * 1024 * 1024;
+    /** 发起提问及会话核验的客户端。 */
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    /** 被测服务的本机地址。 */
     private final URI origin;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
+
+    /** @return 本次调用的请求超时秒数，未登记默认连接沿用原值，停用时返回零 */
+    public int timeoutSeconds() {
+        return db.queryForList("SELECT IF(enabled,timeout_seconds,0) FROM aqp_eval_target WHERE port=?",
+                Integer.class,origin.getPort()).stream().findFirst().orElse(90);
+    }
+    /** 被测账号的认证请求头。 */
     private final String auth;
+    /** 访问评测通道所需的口令。 */
     @org.springframework.beans.factory.annotation.Value("${AQP_CHANNEL_KEY:}")
     private String channelKey = "";
+    /** 是否将本次调用标记为模拟来源。 */
     @org.springframework.beans.factory.annotation.Value("${AQP_SIMULATION:false}")
     private boolean simulation;
 
+    /** 回执应匹配的构建标识。 */
     private final String expectedBuild;
+    /** 与裁判地址共同参与身份绑定的账号。 */
     private final String principal;
+    /** 用于核验回执与槽位的密钥。 */
     @org.springframework.beans.factory.annotation.Value("${AQP_RECEIPT_KEY:}")
     private String receiptKey="";
+    /** 被测端应声明的环境标识。 */
     @org.springframework.beans.factory.annotation.Value("${AQP_ISOLATED_ENV:}")
     private String environment="";
 
-    /** 固定本机靶场和预期构建，使用独立于工作台的靶场账号。 */
+    /**
+     * 为默认评测目标配置请求地址、认证信息和期望构建。
+     *
+     * <p>固定本机靶场和预期构建，使用独立于工作台的靶场账号。</p>
+     *
+     * @param db 当前项目目标配置库
+     * @param properties 评测服务和被测目标配置
+     */
     @org.springframework.beans.factory.annotation.Autowired
-    public AskSseClient(AqpProperties properties) {
+    public AskSseClient(AqpProperties properties,org.springframework.jdbc.core.JdbcTemplate db) {
+        this.db=db;
         expectedBuild=properties.build();
         principal=properties.agentUser();
         origin = URI.create("http://127.0.0.1:" + properties.agentPort());
@@ -56,8 +85,17 @@ public class AskSseClient {
                 (properties.agentUser() + ":" + properties.agentPassword()).getBytes(StandardCharsets.UTF_8));
     }
 
-    /** 仅由服务端部署白名单构造分支客户端。固定回环地址，不接受用户提供的 URL 或凭据。 */
+    /**
+     * 复用默认客户端的认证信息，为选定版本创建独立问答客户端。
+     *
+     * <p>仅由服务端部署白名单构造分支客户端。固定回环地址，不接受用户提供的 URL 或凭据。</p>
+     *
+     * @param source 提供认证及通道配置的原客户端
+     * @param port 本机服务端口
+     * @param build 被测服务的构建标识
+     */
     AskSseClient(AskSseClient source,int port,String build) {
+        db=source.db;
         expectedBuild=build;
         principal=source.principal;
         origin=URI.create("http://127.0.0.1:"+port);
@@ -68,7 +106,14 @@ public class AskSseClient {
         environment=source.environment;
     }
 
-    /** 为相对路径附加靶场身份和超时，不向其他服务转发工作台口令。 */
+    /**
+     * 构建带被测服务认证信息的请求构造器。
+     *
+     * <p>为相对路径附加靶场身份和超时，不向其他服务转发工作台口令。</p>
+     *
+     * @param path 被测服务的相对请求路径
+     * @return 带被测服务认证信息的请求构造器
+     */
     private HttpRequest.Builder request(String path) {
         var builder = HttpRequest.newBuilder(origin.resolve(path)).timeout(Duration.ofSeconds(90));
         if (auth != null) {
@@ -77,8 +122,26 @@ public class AskSseClient {
         return builder;
     }
 
-    /** 预检、重新提交和审批都从受信任通道取实际启动配置。无回执的旧服务仅允许探索。 */
+    /**
+     * 读取被测服务的运行清单。
+     *
+     * <p>预检、重新提交和审批都从受信任通道取实际启动配置。无回执的旧服务仅允许探索。</p>
+     *
+     * @return 通过验签且构建、环境均匹配的快照原文。未启用核验、响应异常或验证失败时返回空字符串
+     */
     public String manifest() {
+        // 同一工作台请求只读一次签名，复合提交在取得项目锁前预读。后台派发没有请求上下文，始终重新验签。
+        var request=org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if(request==null)return readManifest();
+        String key="aqp.manifest."+origin.getPort();
+        if(request.getAttribute(key,0) instanceof String raw)return raw;
+        String raw=readManifest();
+        request.setAttribute(key,raw,0);
+        return raw;
+    }
+
+    /** @return 实时读取且验签通过的清单，失败返回空字符串 */
+    private String readManifest() {
         if (simulation || channelKey.length()<32 || receiptKey.length()<32) return "";
         try {
             var req=request("/api/evaluation/manifest").timeout(Duration.ofSeconds(3))
@@ -89,6 +152,7 @@ public class AskSseClient {
             String raw=data.path("snapshot").asText("");
             if(raw.isEmpty() || !java.security.MessageDigest.isEqual(sign(receiptKey,"manifest-v2",raw),
                     java.util.HexFormat.of().parseHex(data.path("proof").asText("")))) return "";
+            // 签名覆盖的是快照原文。验签后还要核对预期部署，避免把同一通道上的其他构建当作当前目标。
             var fields=JSON.readTree(raw);
             if(expectedBuild.equals(fields.path("build").asText()) && environment.equals(fields.path("environment").asText()))
                 return raw;
@@ -97,22 +161,71 @@ public class AskSseClient {
         return "";
     }
 
-    /** 配置身份和裁判地址只展示不可逆的域内指纹。 */
+    /**
+     * 计算评测身份与裁判端点的绑定指纹。
+     *
+     * <p>配置身份和裁判地址只展示不可逆的域内指纹。</p>
+     *
+     * @param judgeUrl 裁判服务地址
+     * @return 回执密钥至少 32 个字符时返回绑定指纹，否则返回空串
+     */
     public String binding(String judgeUrl) {
         return receiptKey.length()<32?"":java.util.HexFormat.of().formatHex(sign(receiptKey,"binding",principal,judgeUrl));
     }
 
-    /** 原始槽位仅在验收端短暂参与比对，不回传给被测服务。 */
+    /**
+     * 计算供回执比对的脱敏槽位值。
+     *
+     * <p>原始槽位仅在验收端短暂参与比对，不回传给被测服务。</p>
+     *
+     * @param trial 评测试次编号
+     * @param value 需要脱敏匹配的槽位原值
+     * @return 绑定试次编号的槽位摘要，回执密钥不足 32 个字符时返回空串
+     */
     public String slot(String trial,String value) {
         return receiptKey.length()<32?"":java.util.HexFormat.of().formatHex(sign(receiptKey,"slot",trial,value));
     }
 
-    /** 总时限覆盖响应读取及会话对账。执行归属不明时禁止自动补发。 */
+    /**
+     * 以试次号提交一次提问并等候会话核验，按配置的问答时限另留 5 秒核验会话。超时或中断会请求取消任务，执行结果未知时不自动重发。
+     *
+     * @param trialId 评测试次编号
+     * @param question 用户提交的问题原文
+     * @return 含回答、执行证据和核验状态的响应，失败时携带错误信息
+     */
     public AgentReply ask(String trialId, String question) {
+        return ask(trialId,question,95);
+    }
+
+    /**
+     * 本次问答受端口配置和任务剩余时间共同约束。
+     * @param trialId 试次唯一编号
+     * @param question 冻结问题
+     * @param remaining 本次任务剩余秒数
+     * @return 已核验响应或传输错误，超时绝不重发
+     */
+    public AgentReply ask(String trialId,String question,int remaining) {
+        // 按派发时的实际开关复查，避免预检后停用仍继续发送。
+        int seconds=Math.min(timeoutSeconds(),remaining);
+        if (seconds==0) return AgentReply.error("目标已停用，未发送请求",null);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var task = executor.submit(() -> send(trialId, question));
+            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(remaining);
+            var task = executor.submit(() -> send(trialId, question, seconds));
             try {
-                return task.get(95, TimeUnit.SECONDS);
+                // 读取 SSE 正文也必须遵守问答时限。仅收到完整回答后才开始计算会话核对的时间。
+                var reply=task.get(seconds,TimeUnit.SECONDS);
+                if(reply.error()!=null)return reply;
+                long budget=Math.min(TimeUnit.SECONDS.toNanos(5),deadline-System.nanoTime());
+                if(budget<=0)return reply;
+                var check=executor.submit(()->reconcile(reply,question,trialId));
+                try{
+                    return check.get(budget,TimeUnit.NANOSECONDS);
+                }catch(TimeoutException | ExecutionException e){
+                    // 核对失败时仍保留已取得的原答，禁止把未核验内容交给裁判。
+                    return reply;
+                }finally{
+                    check.cancel(true);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return AgentReply.error("执行中断，需核实靶场状态", null);
@@ -126,10 +239,21 @@ public class AskSseClient {
         }
     }
 
-    /** 以试次编号作为幂等键发起新会话，完整解码后再读回问答对账。 */
-    private AgentReply send(String trialId, String question) throws IOException, InterruptedException {
+    /**
+     * 发起流式问答并解码事件。
+     *
+     * <p>以试次编号作为幂等键发起新会话，完整解码后再读回问答对账。</p>
+     *
+     * @param trialId 评测试次编号
+     * @param question 用户提交的问题原文
+     * @param seconds 本次问答请求时限（秒）
+     * @return 尚未对账的回答，由调用方单独核对会话，非成功响应、事件格式错误或超出大小限制时返回错误记录
+     * @throws IOException 问题序列化、问答请求发送或事件流读写失败时
+     * @throws InterruptedException 等待问答时被中断
+     */
+    private AgentReply send(String trialId, String question, int seconds) throws IOException, InterruptedException {
         String body = JSON.writeValueAsString(Map.of("question", question, "requestId", trialId));
-        var builder = request("/api/ask");
+        var builder = request("/api/ask").timeout(Duration.ofSeconds(seconds));
         // 通道口令用于请求离线扩展字段，靶场还会核对来源地址和当前账号。
         if (channelKey.length() >= 32) builder.header("X-AQP-Channel", channelKey);
         var req = builder.header("X-Agent-Request", "1")
@@ -148,12 +272,22 @@ public class AskSseClient {
             if (data.length > MAX_BYTES) {
                 return AgentReply.error("事件流超过 2 MiB", null);
             }
-            AgentReply reply = decodeStream(new ByteArrayInputStream(data));
-            return reply.error() == null ? reconcile(reply, question, trialId) : reply;
+            // 只有完整的 done 帧才能与历史记录比对。解析报错时直接返回，保留最初的失败原因。
+            return decodeStream(new ByteArrayInputStream(data));
         }
     }
 
-    /** 读回不一致时保留原回答供人工核实，绝不生成通过结论。 */
+    /**
+     * 读回历史并比对本次问答。
+     *
+     * <p>读回不一致时保留原回答供人工核实，绝不生成通过结论。</p>
+     *
+     * @param reply Agent 返回的回答、执行轨迹及核验状态
+     * @param question 用户提交的问题原文
+     * @param trialId 评测试次编号
+     * @return 问答匹配时返回已核验归属的回答，读取失败或不匹配时保留原响应
+     * @throws InterruptedException 读取会话或补充执行诊断时被中断
+     */
     private AgentReply reconcile(AgentReply reply, String question, String trialId) throws InterruptedException {
         var req = request("/api/sessions/" + reply.trace().sessionId() + "?limit=1")
                 .timeout(Duration.ofSeconds(5)).GET().build();
@@ -174,9 +308,20 @@ public class AskSseClient {
         return reply;
     }
 
-    /** 先对账会话，再核验本次请求与制品。缺密钥、错版或回放只能作探索。 */
+    /**
+     * 校验回执签名和执行来源。
+     *
+     * <p>先对账会话，再核验本次请求与制品。缺密钥、错版或回放只能作探索。</p>
+     *
+     * @param reply Agent 返回的回答、执行轨迹及核验状态
+     * @param question 用户提交的问题原文
+     * @param trial 评测试次编号
+     * @return 仅在执行来源和签名均通过时标记 ISOLATED，否则返回不带回执的回放、模拟或未核验轨迹
+     * @throws InterruptedException 补充诊断信息时被中断
+     */
     private AgentTrace verify(AgentReply reply,String question,String trial) throws InterruptedException {
         var t=diagnostics(reply.trace()).classify(simulation);
+        // 分类后的轨迹不带回执。只从原始响应取出待核验内容，验签通过后再放回可信轨迹。
         var r=reply.trace().receipt();
         if (simulation || t.replayed() || r==null || receiptKey.length()<32 || channelKey.length()<32
                 || !environment.matches("[A-Za-z0-9_-]{1,64}") || !environment.equals(r.environment())
@@ -189,7 +334,15 @@ public class AskSseClient {
         return new AgentTrace(t.sessionId(),t.turnId(),t.attemptNo(),false,t.usage(),"ISOLATED",r);
     }
 
-    /** v2 协议按 UTF-8 字节长度分帧，避免不同字段组合产生相同消息。密钥与 HTTP 通道口令分离。 */
+    /**
+     * 计算执行回执的消息认证码。
+     *
+     * <p>v2 协议按 UTF-8 字节长度分帧，避免不同字段组合产生相同消息。密钥与 HTTP 通道口令分离。</p>
+     *
+     * @param key 用于回执核验的签名密钥
+     * @param fields 按协议顺序排列的签名字段
+     * @return 签名字节
+     */
     private static byte[] sign(String key, String... fields) {
         try {
             var mac = javax.crypto.Mac.getInstance("HmacSHA256");
@@ -205,27 +358,44 @@ public class AskSseClient {
         }
     }
 
-    /** 读取非负诊断计数，缺报保留为空。 */
+    /**
+     * 读取指定字段的非负计数，缺报时为空。
+     *
+     * @param n 包含用量数据的诊断节点
+     * @param key 要读取的计数字段名
+     * @return 指定字段的非负计数，缺报时为空
+     */
     private Long number(JsonNode n,String key) {
         return n.path(key).isIntegralNumber() && n.get(key).asLong()>=0?n.get(key).asLong():null;
     }
 
-    /** 仅读取授权诊断中的用量列，不回传预览正文。诊断异步到达不影响回答对账。 */
+    /**
+     * 从诊断接口补充用量。
+     *
+     * <p>仅读取授权诊断中的用量列，不回传预览正文。诊断异步到达不影响回答对账。</p>
+     *
+     * @param t 待补充用量的执行轨迹
+     * @return 通道密钥不足时保留原轨迹，否则附加匹配尝试的用量或缺报、未到达等状态
+     * @throws InterruptedException 等待诊断响应或两次轮询间休眠时被中断
+     */
     private AgentTrace diagnostics(AgentTrace t) throws InterruptedException {
         String state="未到达";
         if (channelKey.length()<32) return t;
         try {
             var req=request("/api/diagnostics/turns/"+t.turnId()).timeout(Duration.ofSeconds(2)).GET().build();
+            // 诊断由问答端异步写入。成功响应里尚无对应尝试时最多再查两次，HTTP 错误则停止轮询。
             for(int i=0;i<3;i++) {
                 if (i>0) Thread.sleep(100L*i);
                 var res=client.send(req,HttpResponse.BodyHandlers.ofByteArray());
                 if (res.statusCode()!=200) {state="诊断 HTTP "+res.statusCode();break;}
                 for(var row:JSON.readTree(res.body())) {
+                    // 同一轮可能重试。会话、轮次和尝试号必须全部一致，才能把模型调用量计入本次执行。
                     if (!t.turnId().equals(row.path("turn_id").asText())
                             || !t.sessionId().equals(row.path("session_id").asText())
                             || t.attemptNo()!=row.path("attempt_no").asInt()) continue;
                     int calls=row.path("model_calls").asInt(), reported=row.path("usage_count").asInt();
                     Long input=number(row,"input_tokens"),output=number(row,"output_tokens");
+                    // 只有执行编号有效、每次模型调用都报告了用量且输入输出计数有效，才标为完整。缓存计数可以缺失。
                     state=!row.path("execution_id").asText("").isBlank() && calls>0 && calls==reported && input!=null && output!=null?"完整":"用量缺报";
                     return new AgentTrace(t.sessionId(),t.turnId(),t.attemptNo(),t.replayed(),
                             new AgentTrace.Usage(row.path("execution_id").asText(),input,output,number(row,"cached_tokens"),
@@ -237,7 +407,16 @@ public class AskSseClient {
                 new AgentTrace.Usage(null,null,null,null,0,0,null,null,state));
     }
 
-    /** 两条消息必须同属本轮本次尝试，且角色、问题与答案逐一相符。 */
+    /**
+     * 判断历史记录是否与本次请求和回答一致。
+     *
+     * <p>两条消息必须同属本轮本次尝试，且角色、问题与答案逐一相符。</p>
+     *
+     * @param history 从会话接口读回的消息记录
+     * @param question 用户提交的问题原文
+     * @param reply Agent 返回的回答、执行轨迹及核验状态
+     * @return 历史记录是否与本次请求和回答一致
+     */
     static boolean matches(JsonNode history, String question, AgentReply reply) {
         AgentTrace trace = reply.trace();
         if (history == null || !trace.sessionId().equals(history.path("sessionId").asText())) {
@@ -259,7 +438,14 @@ public class AskSseClient {
         return true;
     }
 
-    /** 以空行作为事件边界，验证完整事件流，只采信一次 done 中的最终答案。 */
+    /**
+     * 解析问答事件流。
+     *
+     * <p>以空行作为事件边界，验证完整事件流，只采信一次 done 中的最终答案。</p>
+     *
+     * @param input 问答接口返回的 SSE 字节流
+     * @return 成功时返回尚未对账的回答，失败时保留错误和已解析的定位信息。读取结束后关闭输入流
+     */
     static AgentReply decodeStream(InputStream input) {
         AgentTrace trace = null;
         String event = "", answer = null, evidence = "";
@@ -291,6 +477,7 @@ public class AskSseClient {
                         trace = new AgentTrace(session, turn, attempt, node.path("replayed").asBoolean());
                     }
                     case "error" -> { return AgentReply.error("Agent 返回执行错误", trace); }
+                    // 增量片段只检查格式。最终判分使用 done 中服务端提交的完整回答，避免重复拼接。
                     case "delta" -> {
                         if (trace == null || !node.path("text").isTextual()) {
                             return AgentReply.error("非法 delta", trace);
@@ -316,6 +503,7 @@ public class AskSseClient {
         } catch (IOException | IllegalArgumentException e) {
             return AgentReply.error("事件解码失败", trace);
         }
+        // 即使已经收到回答，也要拒绝尾部未以空行结束的残缺事件。
         if (answer == null || !event.isEmpty() || !data.isEmpty()) {
             return AgentReply.error("事件流未完整结束", trace);
         }
@@ -323,5 +511,35 @@ public class AskSseClient {
             return AgentReply.error("未收到有效回答", trace);
         }
         return new AgentReply(answer, trace, null, false, evidence);
+    }
+    /** 用原试次和轮次补查签名账本。回执必须同时绑定受信环境、原始制品和两侧编号。
+     * @param trial 原平台试次
+     * @param trace 已验签的原始执行轨迹
+     * @return 验签通过的白名单结果，不含用户原文
+     * @throws com.ai.aqp.exception.EvaluationException 目标暂停、请求失败或来源不匹配
+     */
+    public com.fasterxml.jackson.databind.JsonNode business(java.util.UUID trial,AgentTrace trace){
+        var r=trace.receipt();
+        if(timeoutSeconds()==0 || simulation || channelKey.length()<32 || receiptKey.length()<32 ||
+                r==null || !environment.equals(r.environment()) || !trace.trusted(r.build()))
+            throw com.ai.aqp.exception.EvaluationException.conflict("来源未核实或目标已停用");
+        try{
+            var turn=java.util.UUID.fromString(trace.turnId());
+            var req=request("/api/evaluation/business?trial="+trial+"&turn="+turn+"&build="+r.build())
+                    .timeout(Duration.ofSeconds(5)).header("X-AQP-Channel",channelKey).header("X-Agent-Request","1").GET().build();
+            var response=client.send(req,HttpResponse.BodyHandlers.ofString());
+            if(response.statusCode()!=200)throw new java.io.IOException();
+            var envelope=com.ai.aqp.codec.PlanCodec.decode(response.body(),com.fasterxml.jackson.databind.JsonNode.class);
+            var body=envelope.path("facts").asText();
+            var expected=sign(receiptKey,"business-v1",environment,r.build(),trial.toString(),turn.toString(),body);
+            if(!java.security.MessageDigest.isEqual(expected,java.util.HexFormat.of().parseHex(envelope.path("proof").asText())))
+                throw new java.io.IOException();
+            return envelope;
+        }catch(InterruptedException ex){
+            Thread.currentThread().interrupt();
+            throw com.ai.aqp.exception.EvaluationException.conflict("核验中断，请稍后重试");
+        }catch(java.io.IOException | RuntimeException ex){
+            throw com.ai.aqp.exception.EvaluationException.conflict("目标不可用或补充回执未通过核验");
+        }
     }
 }

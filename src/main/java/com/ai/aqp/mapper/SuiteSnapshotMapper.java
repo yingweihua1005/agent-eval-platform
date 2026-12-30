@@ -4,7 +4,7 @@ import com.ai.aqp.entity.SuiteSnapshotEntity;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 
-/** aqp_suite_snapshot 的单表访问，状态流转由仓储显式加锁。 */
+/** 将固定题集实体映射到aqp_suite_snapshot表，供题集仓储读写。 */
 @Mapper
 public interface SuiteSnapshotMapper extends BaseMapper<SuiteSnapshotEntity> {
 }

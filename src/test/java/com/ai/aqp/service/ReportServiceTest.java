@@ -8,12 +8,22 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 同一题的五个试次必须保留五份证据，缺失和重复均不能让差异看起来更好。 */
+/**
+ * 验证同一用例重复执行时的证据保留与跨批次配对。
+ *
+ * <p>同一题的五个试次必须保留五份证据，缺失和重复均不能让差异看起来更好。</p>
+ */
 class ReportServiceTest {
     private final CaseItem item = new CaseItem(UUID.randomUUID(),1,new CaseSpec("期限",List.of("一年"),List.of()));
     private final List<Lineage> slots = new ArrayList<>();
 
-    /** 按输入结论构造同题多次执行及对应的来源位置。 */
+    /**
+     * 构造同一用例重复执行的批次，同时清空并重建共享的来源列表，按执行位置分配根试次。
+     *
+     * @param id 测试批次编号，同时用作各试次编号的前缀
+     * @param results 按试次排列的判分结果
+     * @return 包含同题多次执行的批次明细
+     */
     private RunDetail batch(String id, String... results) {
         slots.clear();
         List<TrialDetail> rows = new ArrayList<>();
@@ -30,6 +40,7 @@ class ReportServiceTest {
     @Test
     void repeatedFailureKeepsEveryPair() {
         var a=batch("a","FAIL","FAIL","FAIL","FAIL","FAIL");
+        // 下一次构造批次会重置共享列表，先复制基线来源，才能验证两侧独立配对。
         var left=List.copyOf(slots);
         var b=batch("b","PASS","FAIL","FAIL","FAIL","FAIL");
         var pairs=ReportService.pair(a,left,b,slots);

@@ -103,3 +103,64 @@ footer {padding:5px 0 32px}
   #report :is(td,th) {padding-inline:5px;min-width:64px}
   #report :is(td,th):first-child {min-width:22px;width:22px}
 }
+/* 子视图使用与主页面相同的蓝色和布局宽度。 */
+:host{--ink:#182946;--blue:#1c5de0;--line:#dce5f3;--muted:#60769a;--soft:#eff5ff;color:var(--ink);font-size:14px}
+.wrap{width:100%;margin:0}.title{margin-top:0}.profiles.baseOnly{grid-template-columns:1fr}
+.title h1{font-size:22px}.title .sub{font-size:12px}.columns>*{min-width:0}
+@media(max-width:1100px){.columns,.inbox,.profiles{grid-template-columns:1fr}.actions{flex-wrap:wrap}}
+/* 策略表单与样本收件箱使用独立栅格，不继承外层工作台的控件宽度。 */
+:host{font-weight:400;line-height:1.6}
+.profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0 4px}
+.profiles fieldset{min-width:0;border:1px solid var(--line);border-radius:12px;margin:0;padding:16px;background:#f8faff}
+.profiles legend{padding:0 8px;font-weight:600;color:var(--blue)}
+.profiles label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:8px 4px}
+.profiles label+label{border-top:1px solid #e7edf6}
+.profiles input[type=number]{width:110px;text-align:right}
+.profiles input[type=checkbox]{width:18px;height:18px}
+#experimentForm>.meta{margin:12px 0}
+.tiles,.journey,.inbox{display:grid;gap:12px}
+.tiles,.journey{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 15px}
+.tiles>div{background:#f5f8fd;border-radius:10px;padding:14px}
+.tiles strong{display:block;font-size:24px;color:var(--blue)}
+.inbox{grid-template-columns:minmax(200px,32%) minmax(0,1fr)}
+#sampleList{max-height:620px;overflow:auto}
+.sample{display:block;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--line);width:100%;padding:16px;overflow-wrap:anywhere}
+.picked,.journey .active{color:var(--blue);background:#ebf2ff}
+.meta,.actions{margin-block:8px}
+#sampleDetail{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){.profiles,.inbox{grid-template-columns:1fr}.tiles,.journey{grid-template-columns:1fr 1fr}.wrap{min-width:0}.title .actions{max-width:100%}}
+.journey i{display:none}.journey button b{margin-right:8px}
+.scores,.compare{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}
+.scores>div,.compare>div{padding:12px;background:var(--soft);border-radius:9px;overflow-wrap:anywhere}
+.scores strong{float:right}.actions label{max-width:100%}.actions select{max-width:100%}
+button[aria-pressed=true]{background:#eaf1ff;color:var(--blue);border-color:#a5c0f3}
+
+/* 快测首屏优先展示单题，成批执行与回归入口放在题库内。 */
+#test .run-note{display:block;margin-top:10px;color:#526887}
+#library .more-runs{background:#f8faff;padding-block:6px}
+#library .more-runs .actions{margin:0;max-width:100%}
+#editor,#single{scroll-margin-top:78px}
+@media(max-width:760px){
+ .title:has(#controls:not([hidden])){gap:8px;margin-bottom:12px}
+ #controls,.columns .bar .actions{margin-block:0}
+ .columns .bar{gap:6px}
+ #fillQuote,#clear{padding-inline:3px}
+}
+/* 操作前显示本次计划。手机优先展示质检问题，指标在上方可展开。 */
+#quickPreview{color:#244f92;font-weight:600;padding:10px 0}
+.sample-overview summary{color:#155bd2;cursor:pointer;font-weight:600}
+#profileDiff{overflow-wrap:anywhere}
+#sampleDetail{scroll-margin-top:64px}
+@media(max-width:760px){
+ #sampleList{max-height:230px}
+ #quality .bar{padding:10px 13px}
+ #quality .bar .actions{max-width:100%;gap:6px}
+ #quality .bar input{max-width:44%;min-width:0}
+ #quality .bar button,#quality .bar input,#quality .bar select{padding:6px;font-size:12px}
+ #quality .pad{padding:12px}
+ #metricTable table,#metricTable tbody,#metricTable tr,#metricTable td{display:block;min-width:0;width:100%;white-space:normal}
+ #metricTable thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #metricTable tr{border-top:1px solid #dce5f1}
+ #metricTable td{padding:6px 0;border:0}
+ #metricTable td[data-title]::before{content:attr(data-title);display:inline-block;width:108px;color:#526a89}
+}
