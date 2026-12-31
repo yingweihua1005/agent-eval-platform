@@ -1,4 +1,5 @@
 """只读走查已启动的本机工作台。沿用 live_support 的账号和端口，不发起任何评测。"""
+import json
 import os
 
 from playwright.sync_api import expect, sync_playwright
@@ -135,12 +136,41 @@ def check_start(page):
     expect(page.locator('#coach .how-content')).to_contain_text('安装报价题')
 
 
+def missing_evidence(items, capabilities):
+    """只对已探测到的单轮签名目标检查缺证分支，未知目标仍须正常预检。"""
+    # 仅对实测清单断言缺项。清单扩展后要先核对新证据，不能把其他错误误判为预期拒绝。
+    if capabilities != {'SINGLE_TURN','SIGNED_RESULT','TRIAL_LOOKUP','GUARD_DECISION','ROUTE_ACTION','USAGE'}:
+        return None
+    for index, item in enumerate(items, 1):
+        spec = item['spec']
+        criteria = spec.get('criteria') or {}
+        if (spec.get('gold') or {}).get('requireEvidence'):
+            return index, '举证'
+        if criteria.get('documents'):
+            return index, '文档检索排名'
+        if criteria.get('calls'):
+            return index, '工具调用与参数'
+        if criteria.get('outcome'):
+            return index, '业务终态'
+    return None
+
+
 def check_regression(browser):
     """对真实项目逐个预检三类回归，核对修订、权限和范围冲突。只读报告，不提交运行。"""
     page = login(browser, 'home')
     reviewer = login(browser, 'home', reviewer=True)
     workflow = api('workflow')
     tickets = api('workflow/issues')
+    port = api('target')['agentPort']
+    target = next((t for t in api('duels')['targets'] if t['port']==port and t['enabled']), None)
+    live = api('duels/targets/'+target['id']+'/probe') if target else None
+    capabilities = set(json.loads(live['manifest']).get('capabilities', [])) if live else set()
+    # 无论历史回归题是否需要额外证据，都必须通过实际单题和多题预检。
+    cases = [dict(caseId=None, revision=0, spec=dict(question=q, must=['客服'], forbid=[]))
+             for q in ('怎么联系平台客服？', '如何向客服咨询售后？')]
+    for size in (1, 2):
+        preview = api('runs/plan', dict(items=cases[:size], repeats=1, sourceTrials=[]))
+        assert preview['total']==size and preview['plan']['agentPort']==port
 
     def revision(item):
         """用题号与修订共同识别必测项，防止只按数量断言。"""
@@ -176,21 +206,30 @@ def check_regression(browser):
             button.click()
         result = response.value
         body = result.request.post_data_json
-        assert result.status==200 and result.json()['total']==len(scope)
         assert body['selection']==selection and {revision(i) for i in body['items']}==scope
         if route=='fullcase':
             assert snapshots[body['snapshotId']]==body['items']
         else:
             assert body['snapshotId'] is None
-        expect(page.locator('#modal h3').first).to_contain_text(PAGES[route])
-        expect(page.locator('#modal [data-act=submit]')).to_have_text(f'确认运行 {len(scope)} 次')
-        page.locator('#modal [data-act=close]').first.click()
+        blocked = missing_evidence(body['items'], capabilities)
+        if blocked:
+            index, reason = blocked
+            assert result.status==422, (route, result.status)
+            message = result.json()['message']
+            assert message.startswith(f'第{index}题') and reason in message, message
+            expect(page.locator('#msg')).to_have_text(message)
+            expect(page.locator('#modal')).not_to_be_visible()
+        else:
+            assert result.status==200 and result.json()['total']==len(scope)
+            expect(page.locator('#modal h3').first).to_contain_text(PAGES[route])
+            expect(page.locator('#modal [data-act=submit]')).to_have_text(f'确认运行 {len(scope)} 次')
+            page.locator('#modal [data-act=close]').first.click()
         # 只向预检接口提交错误范围。分类对调或全量缺少绑定快照时必须拒绝。
         wrong = dict(body, snapshotId=None) if route=='fullcase' else dict(body, selection='BAD_CASE' if route=='basecase' else 'BASE_CASE')
         api('runs/plan', wrong, expected=409)
         if len(scope)>1:
             api('runs/plan', dict(body,items=body['items'][:-1]), expected=409)
-        print(PAGES[route], len(scope), '题，预检、错误范围拦截和只读权限通过')
+        print(PAGES[route], len(scope), '题，', message if blocked else '预检通过', '，错误范围拦截和只读权限通过')
     assert all(url.endswith('/runs/plan') for url in requests)
 
 
