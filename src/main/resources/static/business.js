@@ -81,7 +81,7 @@ async function bizScoring(){
         <p>${esc(p.model)} · 通过 ≥ ${p.pass} 分 · 预警 ≥ ${p.warn} 分 · 超时 ${p.timeout} 秒</p>
         <details><summary>版本与提示词 · ${data.history.length} 版</summary>${data.history.map(h=>'<details><summary>v'+h.version+' · '+esc(h.actor)+' · '+esc(h.created_at)+'</summary>'+json(JSON.parse(h.config))+'</details>').join('')}</details>
         <h3>评分校准</h3><p>每份回答取本版最近一次有效判定，与人工结论对照。重复判定须全部相同才计为一致。跨版比较使用同一回答的上一可比版本。</p>
-        ${table(['版本 / 模型','回答数','人工通过判对','人工失败判对','重复一致','换版后改变'],data.comparison.map(r=>tr((r.ver==='0'?'历史':'v'+r.ver)+' · '+esc(r.model_name),r.answers,ratio(r.positive_hit,r.positive),ratio(r.negative_hit,r.negative),ratio(r.stable_count,r.repeated),ratio(r.changed_count,r.compared))))}</section>`;
+        ${table(['版本 / 模型','回答数','人工通过判对','人工失败判对','重复一致','换版后改变'],data.comparison.map(r=>tr((r.ver==='0'?'历史':'v'+r.ver)+' · '+esc(r.model_name)+'<small>'+esc(r.scoring_policy)+'</small>',r.answers,ratio(r.positive_hit,r.positive),ratio(r.negative_hit,r.negative),ratio(r.stable_count,r.repeated),ratio(r.changed_count,r.compared))))}</section>`;
 }
 // 问题单保留原始归因，后续修改追加进展和经办人。
 function bizIssueFields(h={},owner=state.member.name){

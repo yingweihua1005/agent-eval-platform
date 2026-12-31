@@ -78,9 +78,13 @@ public class QualityServiceImpl implements QualityService {
      *
      * @param id 待重试样本的轮次编号
      * @return 是否成功重新入队
+     * @throws com.ai.aqp.exception.EvaluationException 当前目标未配置线上质检通道
      */
     @Override
-    public boolean retry(UUID id) { return repository.retry(id.toString()); }
+    public boolean retry(UUID id) {
+        worker.requireExchange();
+        return repository.retry(id.toString());
+    }
 
 
     /**
@@ -90,10 +94,11 @@ public class QualityServiceImpl implements QualityService {
      *
      * @param p 拟保存的抽样与检索策略
      * @return 新版本质检策略
-     * @throws com.ai.aqp.exception.EvaluationException 开启抽样但裁判未配置、开启实验但两组配置相同，或版本已被其他操作更新时
+     * @throws com.ai.aqp.exception.EvaluationException 未接入线上交换通道、开启实验但两组配置相同，或版本已被其他操作更新时
      */
     @Override
     public ReviewPolicy change(ReviewPolicy p) {
+        worker.requireExchange();
         if (p.sample()!=0) throw invalid("请在抽检策略中管理比例");
         long now=System.currentTimeMillis();
         var current=repository.current();

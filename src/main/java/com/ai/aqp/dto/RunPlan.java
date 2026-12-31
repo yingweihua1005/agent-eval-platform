@@ -17,12 +17,27 @@ public record RunPlan(String build, int agentPort, String grader, RunRequest req
         Arm comparison) {
     /** @return 是否为客服专用批次 */
     public boolean customerEvaluation() {
-        return environment!=null && "aics-criteria-v1/aics-metrics-v1".equals(environment.policy());
+        return signedTrial(environment);
     }
 
-    /** @return 是否允许参与项目回归提名 */
+    /**
+     * 识别需要逐试次核签和核账的历史计划，按冻结版本解码，不使用当前服务启动参数。
+     * @param frozen 原批次的环境，早期计划可为空
+     * @return 是否使用客服签名回执
+     */
+    public static boolean signedTrial(Environment frozen) {
+        return frozen!=null && "aics-criteria-v1/aics-metrics-v1".equals(frozen.policy());
+    }
+
+    /**
+     * 核对全量候选所需的隔离环境、权限及账本声明。实际发布复核还要逐条匹配执行回执。
+     * @return 非对比批次且冻结清单提供所需证明，缺少清单的历史批次只能查看
+     */
     public boolean canNominate() {
-        return !customerEvaluation() && comparison==null;
+        if (comparison!=null || environment==null || environment.agent()==null || environment.agent().isBlank()) return false;
+        var manifest=com.ai.aqp.codec.PlanCodec.decode(environment.agent(),com.fasterxml.jackson.databind.JsonNode.class);
+        return manifest!=null && manifest.hasNonNull("environment")
+                && manifest.hasNonNull("permissions") && manifest.hasNonNull("ledger");
     }
 
     /**

@@ -22,6 +22,7 @@ public class SamplingController {
     private final QualityRepository repository;
     private final JdbcTemplate db;
     private final JudgeProperties judge;
+    private final com.ai.aqp.runner.QualityWorker worker;
 
     /** @return 实际端口、当前配置及最近变更。登录名只通过管理接口返回。 */
     @GetMapping
@@ -41,6 +42,7 @@ public class SamplingController {
     @PostMapping
     public SamplingPlan publish(@Valid @RequestBody SamplingPlan input,@RequestAttribute("aqp.member") Member actor){
         int port=properties.agentPort();
+        worker.requireExchange();
         if(repository.sampling(port).version()!=input.version())throw conflict("抽检配置已更新，请刷新");
         if(new HashSet<>(input.accounts()).size()!=input.accounts().size())throw invalid("授权账号重复");
         var names=new HashSet<String>();

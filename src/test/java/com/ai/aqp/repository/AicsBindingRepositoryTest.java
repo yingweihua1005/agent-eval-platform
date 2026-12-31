@@ -32,6 +32,13 @@ class AicsBindingRepositoryTest {
         assertFalse(AicsBindingRepository.expiredSource(java.util.List.of(),java.util.Set.of()));
     }
 
+    /** 目标只提供单轮结果时，即使切换控制端策略也不能冒充具有隔离环境证明的目标。 */
+    @Test
+    void releaseRequiresEvidence() {
+        var single=new RunPlan.Environment("{\"capabilities\":[\"SINGLE_TURN\"]}","binding","criteria-v4/metrics-2.3.0","");
+        assertFalse(new RunPlan("build",7070,"rules",null,single).canNominate());
+    }
+
     /** 客服全量回归也不能提名旧门禁。 */
     @Test
     void customerRunIsIsolated() {
@@ -39,6 +46,11 @@ class AicsBindingRepositoryTest {
         var plan=new RunPlan("build",7070,"rules",null,env);
         assertTrue(plan.customerEvaluation());
         assertFalse(plan.canNominate());
-        assertTrue(new RunPlan("build",7070,"rules",null).canNominate());
+        assertFalse(new RunPlan("build",7070,"rules",null).canNominate());
+        var complete=new RunPlan.Environment("{\"environment\":\"local\",\"permissions\":[],\"ledger\":\"v1\"}",
+                "binding","criteria-v4/metrics-2.3.0","");
+        assertTrue(new RunPlan("build",8080,"rules",null,complete).canNominate());
+        var arm=new RunPlan.Arm("pair","BASELINE","v1");
+        assertFalse(new RunPlan("build",8080,"rules",null,complete,arm).canNominate());
     }
 }

@@ -17,7 +17,6 @@ public class ScoringController {
     private final JudgePolicies policies;
     private final JudgeProperties settings;
     private final JdbcTemplate db;
-    private final com.ai.aqp.repository.RunRepository runs;
 
     /** 以原答为单位比较裁判和最新独立人工结论；一版多次重判只取最后一次计入一致率。
      * @return 配置历史、同版重复稳定性和跨版本变化
@@ -25,17 +24,16 @@ public class ScoringController {
     @GetMapping("/scoring")
     public Map<String,Object> scoring(){
         var rows=db.queryForList("""
-            WITH all_grades AS (
+            WITH grades AS (
                 SELECT 'TRIAL' kind,trial_id source_id,0 seq,result->'$.review' payload FROM aqp_trial WHERE result->'$.review' IS NOT NULL
                 UNION ALL SELECT 'TRIAL',trial_id,id,result->'$.review' FROM aqp_regrade
                 UNION ALL SELECT 'ONLINE',turn_id,0,review FROM aqp_sample WHERE review IS NOT NULL
-            ), grades AS (
-                SELECT * FROM all_grades g WHERE (g.kind='ONLINE' AND NOT ?)
-                OR (g.kind='TRIAL' AND EXISTS (SELECT 1 FROM aqp_trial t JOIN aqp_run r USING(run_id)
-                    WHERE t.trial_id=g.source_id AND (COALESCE(r.plan->>'$.environment.policy','')='aics-criteria-v1/aics-metrics-v1')=?))
             ), scored AS (
-                SELECT kind,source_id,seq,COALESCE(NULLIF(payload->>'$.policyVersion','null'),'0') ver,
-                    payload->>'$.model' model_name,payload->>'$.verdict' verdict FROM grades
+                SELECT g.kind,g.source_id,g.seq,COALESCE(NULLIF(payload->>'$.policyVersion','null'),'0') ver,
+                    payload->>'$.model' model_name,payload->>'$.verdict' verdict,
+                    COALESCE(r.plan->>'$.environment.policy','default') AS scoring_policy
+                FROM grades g LEFT JOIN aqp_trial t ON g.kind='TRIAL' AND g.source_id=t.trial_id
+                LEFT JOIN aqp_run r ON r.run_id=t.run_id
             ), votes AS (
                 SELECT *,ROW_NUMBER() OVER(PARTITION BY kind,source_id,ver,model_name ORDER BY seq DESC) pos,
                     COUNT(*) OVER(PARTITION BY kind,source_id,ver,model_name) times,
@@ -48,13 +46,13 @@ public class ScoringController {
                     LAG(v.verdict) OVER(PARTITION BY v.kind,v.source_id ORDER BY CAST(v.ver AS UNSIGNED),v.seq) previous_vote
                 FROM votes v LEFT JOIN aqp_inspection i ON i.kind=v.kind AND i.source_id=v.source_id WHERE pos=1
             )
-            SELECT ver,model_name,COUNT(*) answers,SUM(IF(human='PASS',1,0)) positive,
+            SELECT scoring_policy,ver,model_name,COUNT(*) answers,SUM(IF(human='PASS',1,0)) positive,
                 SUM(IF(human='PASS' AND verdict='PASS',1,0)) positive_hit,
                 SUM(IF(human='FAIL',1,0)) negative,SUM(IF(human='FAIL' AND verdict='FAIL',1,0)) negative_hit,
                 SUM(times>1) repeated,SUM(times>1 AND low_vote=high_vote) stable_count,
                 COUNT(previous_vote) compared,SUM(IF(previous_vote<>verdict,1,0)) changed_count
-            FROM paired GROUP BY ver,model_name ORDER BY CAST(ver AS UNSIGNED) DESC
-            """,runs.customerMode(),runs.customerMode());
+            FROM paired GROUP BY scoring_policy,ver,model_name ORDER BY CAST(ver AS UNSIGNED) DESC
+            """);
         return Map.of("policy",policies.current(),"availableModel",settings.model(),"ready",policies.ready(),"comparison",rows,
             "history",policies.history());
     }

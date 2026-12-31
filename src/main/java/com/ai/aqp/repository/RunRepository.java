@@ -28,33 +28,16 @@ import org.springframework.stereotype.Repository;
 public class RunRepository extends BaseRepository<EvaluationRun> {
 
     private final EvaluationRunMapper mapper;
-    private final org.springframework.core.env.Environment environment;
-
-    /** @return 当前协议是否限定为客服评测，旧计划没有策略字段时归属原协议 */
-    public boolean customerMode() {
-        return com.ai.aqp.codec.EvaluationWire.PROTOCOL.equals(environment.getProperty("AQP_AGENT_PROTOCOL"));
-    }
-
-    /**
-     * 按批次冻结策略核对对外访问边界，支持旧计划策略缺失。
-     * @param id 数据库内批次编号
-     * @return 同协议且存在
-     */
-    public boolean visible(String id) {
-        return Boolean.TRUE.equals(db.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM aqp_run WHERE run_id=?
-              AND (COALESCE(plan->>'$.environment.policy','')='aics-criteria-v1/aics-metrics-v1')=?)
-            """,Boolean.class,id,customerMode()));
-    }
-
+    // 工作台按控制库的项目授权读取历史。执行和写入另按冻结目标核对，切换适配器不改变可见批次。
     /**
      * 在领取事务中锁同一目标，统一多个工作进程的并发上限。锁释放前试次状态已变为运行中。
      * @param id 本次候选批次编号，已取得行锁
      * @return 已注册且有空闲名额，旧协议沿用原队列
      */
     public boolean capacity(String id) {
-        if (!customerMode()) return true;
         var branch=branch(id);
+        // 只有声明并发上限的签名计划需要额外串行核算，计划来源由领取查询核对。
+        if (!RunPlan.signedTrial(branch.environment())) return true;
         int limit=com.ai.aqp.service.FrozenTargets.profile(branch.environment().agent())
                 .path("limits").path("maxConcurrentTrials").asInt(0);
         if (limit<1 || db.queryForList("SELECT id FROM aqp_eval_target WHERE port=? AND enabled=1 FOR UPDATE",
@@ -121,7 +104,6 @@ public class RunRepository extends BaseRepository<EvaluationRun> {
      * @return 批次状态和计划，未找到时为空
      */
     public Optional<RunInfo> find(UUID id) {
-        if (!visible(id.toString())) return Optional.empty();
         return db.query("""
                 SELECT run_id, UNIX_TIMESTAMP(created_at)*1000 AS epoch_ms, status, plan, plan_digest
                 FROM aqp_run WHERE run_id=?
@@ -142,10 +124,10 @@ public class RunRepository extends BaseRepository<EvaluationRun> {
                     JSON_UNQUOTE(JSON_EXTRACT(plan,'$.build')) AS build,
                     JSON_UNQUOTE(JSON_EXTRACT(plan,'$.request.items[0].spec.question')) AS question,
                     (SELECT COUNT(*) FROM aqp_trial WHERE aqp_trial.run_id=r.run_id) AS total
-                FROM aqp_run r WHERE (COALESCE(plan->>'$.environment.policy','')='aics-criteria-v1/aics-metrics-v1')=?
+                FROM aqp_run r
                 ORDER BY created_at DESC,run_id LIMIT 50
                 """, (rs, row) -> new RunSummary(rs.getString("id"), rs.getString("status"),
-                rs.getLong("created"), rs.getString("build"), rs.getString("question"), rs.getInt("total")),customerMode());
+                rs.getLong("created"), rs.getString("build"), rs.getString("question"), rs.getInt("total")));
     }
 
     /** 领取和巡检使用同一条件，只有活跃副本可证明冻结配置仍可执行。 */

@@ -153,6 +153,15 @@ public class RunPlanner {
         return com.ai.aqp.codec.EvaluationWire.digest(version+"/"+agent.binding(judge.url()));
     }
 
+    /**
+     * 核对已保存计划是否属于当前授权的执行范围，防止读历史时顺带取得跨目标写权限。
+     * @param plan 原批次的冻结计划
+     * @return 同适配器且端口已授权。旧版多目标由已登记的目标列表限定
+     */
+    public boolean handles(RunPlan plan) {
+        return plan.customerEvaluation()==aics() && frozenTargets.authorized(plan.agentPort());
+    }
+
     /** @return 部署是否绑定单一客服目标 */
     public boolean aics() {
         return agent != null && agent.isAics();
@@ -214,7 +223,6 @@ public class RunPlanner {
      */
     public RunPreview preview(RunRequest input, Function<UUID, RunDetail> loadParent, RunTarget branch,
                               RunPlan.Environment frozen,RunPlan.Arm arm) {
-        if (aics() && arm != null) throw invalid("客服协议未开放双版本实验");
         for (int i = 0; i < input.items().size(); i++) {
             var spec = input.items().get(i).spec();
             if (aics()) {
@@ -285,6 +293,7 @@ public class RunPlanner {
      */
     private void checkParent(RunRequest input, RunDetail parent) {
         var originalPlan=parent.run().plan();
+        if (!handles(originalPlan)) throw conflict("复测需连接原批次获授权的目标，请勿跨目标重放");
         if(originalPlan.comparison()!=null) {
             // 只允许选取真实失败位置复现，不把单臂批次变成全量回归候选。
             if(input.sourceTrials().isEmpty() || input.snapshotId()!=null || input.sourceVersion()!=null ||

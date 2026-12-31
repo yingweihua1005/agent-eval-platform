@@ -44,7 +44,6 @@ public class RunServiceImpl implements RunService {
      */
     @Override
     public java.util.Map<String,Object> queue(UUID id) {
-        if (!runs.visible(id.toString())) throw EvaluationException.missing();
         var rows=db.queryForList("""
             SELECT eval_block_reason AS reason,
                    CASE WHEN eval_block_reason='DAILY_BUDGET' THEN TIMESTAMPDIFF(SECOND,NOW(),CURRENT_DATE+INTERVAL 1 DAY)
@@ -54,7 +53,10 @@ public class RunServiceImpl implements RunService {
                    (SELECT COUNT(*) FROM aqp_agent_binding b WHERE b.run_id=r.run_id AND delivery_state='RECEIVED') AS delivered
             FROM aqp_run r WHERE run_id=? AND plan->>'$.environment.policy'='aics-criteria-v1/aics-metrics-v1'
             """,id.toString());
-        return rows.isEmpty()?java.util.Map.of():rows.getFirst();
+        // 普通计划没有交付回执，未知批次仍返回 404。
+        if (!rows.isEmpty()) return rows.getFirst();
+        runs.find(id).orElseThrow(EvaluationException::missing);
+        return java.util.Map.of();
     }
     private final com.ai.aqp.codec.AicsArchive archive;
     private final org.springframework.jdbc.core.JdbcTemplate db;
@@ -272,7 +274,9 @@ public class RunServiceImpl implements RunService {
     @Override
     @Transactional
     public void cancel(UUID id) {
-        if (!runs.visible(id.toString())) throw EvaluationException.missing();
+        // 历史可读不等于当前执行器可以操作旧部署的队列。
+        var plan=runs.find(id).orElseThrow(EvaluationException::missing).plan();
+        if (!planner.handles(plan)) throw conflict("请在获授权的原执行目标取消该批次");
         for(String runId:runs.cancellationScope(id.toString())) cancelOne(runId);
     }
 

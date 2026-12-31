@@ -82,6 +82,7 @@ public class QualityWorker {
                            int pending,boolean experimenting,int matched) {}
 
     /** 仅显示同步摘要，不在内存保留问答。
+     * @param exchange 当前目标是否支持样本交换与策略下发，独立于心跳
      * @param connected 心跳是否有效
      * @param version 检索版本
      * @param defaults 服务默认参数
@@ -93,21 +94,30 @@ public class QualityWorker {
      * @param experimenting 上次实际分流状态
      * @param matched 有效授权账号数
      */
-    public record Health(boolean connected,long version,RetrievalProfile defaults,String model,long synced,
+    public record Health(boolean exchange,boolean connected,long version,RetrievalProfile defaults,String model,long synced,
                          long samplingVersion,int pending,int failures,boolean experimenting,int matched) {}
 
     /** @return 最近同步状态，断线时保留最后的版本与积压数量 */
     public Health health(){
         var d=last;
-        return new Health(d!=null && System.currentTimeMillis()-synced<10000,d==null?-1:d.version(),
+        return new Health(primary.supportsExchange(),d!=null && System.currentTimeMillis()-synced<10000,d==null?-1:d.version(),
             d==null?null:d.defaults(),settings.ready()?settings.model():"",synced,d==null?-1:d.samplingVersion(),
             d==null?-1:d.pending(),failures,d!=null && d.experimenting(),d==null?0:d.matched());
+    }
+
+    /**
+     * 写入前检查当前接入端是否能接收线上策略，防止将待发布配置误写给其他实例。
+     * @throws com.ai.aqp.exception.EvaluationException 当前目标未接入线上质检交换通道
+     */
+    public void requireExchange() {
+        if (!primary.supportsExchange())
+            throw com.ai.aqp.exception.EvaluationException.conflict("当前目标未接入线上质检交换通道，可查询历史记录");
     }
 
     /** 响应成功后仅确认上一轮已经提交的编号，新批次逐条提交，失败后由 Agent 重投。 */
     @Scheduled(fixedDelay=2000)
     public void exchange(){
-        if(primary.isAics() || secret.length()<32 || primary.timeoutSeconds()==0) return;
+        if(!primary.supportsExchange() || primary.timeoutSeconds()==0) return;
         try {
             var request=HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(4))
                     .header("X-Agent-Request","1").header("X-AQP-Channel",secret).header("Content-Type","application/json");
@@ -138,7 +148,7 @@ public class QualityWorker {
      */
     @Scheduled(fixedDelay = 500)
     public void review() {
-        if (primary.isAics()) return;
+        if (!primary.supportsExchange()) return;
         if (settings.ready()) journal.online().ifPresent(entry -> {
             var s=entry.getKey();
             journal.onlineResult(entry.getValue(),s.turnId(),judge.online(s));

@@ -19,6 +19,39 @@ GROUPS = {
 PAGES = {path:title for group in GROUPS.values() for path,title in group.items()}
 
 
+def check_project_links():
+    """从原库目录打开已有候选和配对报告，当前目标变化不应使同项目链接返回拒绝或不存在。"""
+    candidate = api('workflow')['candidate']
+    if candidate:
+        assert api('workflow/reports/'+candidate)['detail']['run']['id'] == candidate
+    jobs = api('duels')['jobs']
+    if jobs:
+        job = jobs[0]
+        assert api('duels/'+job['id'], reviewer=True)['job']['id'] == job['id']
+    for reviewer in (True, False):
+        api('management/settings', reviewer=reviewer, expected=403)
+        api('quality/links/00000000-0000-0000-0000-000000000000', reviewer=reviewer)
+    api('runs/plan', {}, reviewer=True, expected=403)
+
+
+def check_login_navigation(browser):
+    """直接登录系统管理，检查两个角色的首屏、搜索和原先消失的子菜单。"""
+    for reviewer in (False, True):
+        page = login(browser, 'targets', reviewer=reviewer)
+        try:
+            expect(page.locator('#side a')).to_have_count(len(GROUPS))
+            expect(page.locator('main h1:visible')).to_have_text('被测 Agent')
+            page.locator('[data-act=find]').click()
+            page.fill('#lookup', '修复复验')
+            page.locator('#found [data-id=verification]').click()
+            expect(page.locator('main h1:visible')).to_have_text('修复复验')
+            page.goto(ORIGIN+'/#experiment')
+            expect(page.locator('main h1:visible')).to_have_text('A/B 配置')
+            expect(page.locator('#side [data-id=import]')).to_have_count(0 if reviewer else 1)
+        finally:
+            page.close()
+
+
 def current_versions():
     """用服务端签名探测核对选择器，要求已启用且授权的实例处于可连接状态。"""
     catalog = api('duels')
@@ -257,6 +290,8 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         instance = pw.chromium.launch(channel=os.environ.get('AQP_BROWSER_CHANNEL'),headless=True)
         try:
+            check_project_links()
+            check_login_navigation(instance)
             check(instance)
             check_regression(instance)
         finally:

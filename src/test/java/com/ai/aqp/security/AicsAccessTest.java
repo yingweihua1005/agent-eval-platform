@@ -3,16 +3,22 @@ package com.ai.aqp.security;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 普通目标管理保留，未开放的实际写入和诊断入口关闭。 */
+/** 核对筛选菜单和直接调用接口遵循相同的项目角色边界。 */
 class AicsAccessTest {
-    /** 工作台直达地址和页面入口应统一拒绝。 */
+    /** 评测与审核均可读历史，写操作区分管理员、编辑和独立审核人。 */
     @Test
-    void restrictActions() {
-        assertFalse(LocalAccessFilter.customerRoute("/aqp/v1/duels/plan",false));
-        assertFalse(LocalAccessFilter.customerRoute("/aqp/v1/duels/diagnostic",true));
-        assertFalse(LocalAccessFilter.customerRoute("/aqp/v1/quality/import",false));
-        assertTrue(LocalAccessFilter.customerRoute("/aqp/v1/duels/targets/id/probe",true));
-        assertTrue(LocalAccessFilter.customerRoute("/aqp/v1/duels",true));
-        assertTrue(LocalAccessFilter.customerRoute("/aqp/v1/runs/plan",false));
+    void checkRoleBoundaries() {
+        var editor=new Member("evaluator","evaluator",1,"local","工作台",true);
+        var reviewer=new Member("reviewer","reviewer",1,"local","工作台",true);
+        var admin=new Member("admin","admin",1,"local","工作台",false);
+        for (var actor : java.util.List.of(editor,reviewer,admin)) {
+            for (var path : java.util.List.of("duels/diagnostic","duels/history","quality/links/id","console/experiments"))
+                assertTrue(LocalAccessFilter.allowed(actor,"/aqp/v1/"+path,true));
+            for (var path : java.util.List.of("duels/plan","quality/import","runs/plan","console/experiments"))
+                assertEquals(actor!=reviewer, LocalAccessFilter.allowed(actor,"/aqp/v1/"+path,false));
+            assertEquals(actor==reviewer,LocalAccessFilter.allowed(actor,"/aqp/v1/workflow/report-reviews",false));
+            assertEquals(actor==admin,LocalAccessFilter.allowed(actor,"/aqp/v1/duels/targets",false));
+            assertEquals(actor==admin,LocalAccessFilter.allowed(actor,"/aqp/v1/management/settings",true));
+        }
     }
 }

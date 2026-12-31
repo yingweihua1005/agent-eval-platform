@@ -14,22 +14,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @RequiredArgsConstructor
 public class LocalAccessFilter extends OncePerRequestFilter {
     private final ProjectAccess access;
-    private final org.springframework.core.env.Environment environment;
-
-    /**
-     * 保留目标管理与只读清单入口，服务端阻断旧协议任务。
-     * @param path 工作台 API 路径
-     * @param read 是否只读
-     * @return 此路径是否适用于客服部署
-     */
-    static boolean customerRoute(String path,boolean read) {
-        if (path.matches("/aqp/v1/workflow/trials/[^/]+/business.*")
-                || path.contains("/issues/") && path.endsWith("/verify")) return false;
-        if (path.equals(API+"duels") || path.equals(API+"quality")) return read;
-        if (path.startsWith(API+"duels/")) return path.equals(API+"duels/targets") || path.startsWith(API+"duels/targets/");
-        return !path.startsWith(API+"quality/") && !path.startsWith(API+"business/")
-                && !path.startsWith(API+"experiments/") && !path.equals(API+"workflow/report-reviews");
-    }
     private static final String API="/aqp/v1/";
     private static final Set<String> REVIEW=Set.of(API+"console/inspections",API+"workflow/report-reviews",API+"workflow/replacements");
 
@@ -60,9 +44,8 @@ public class LocalAccessFilter extends OncePerRequestFilter {
      * @param read 是否为读取
      * @return 是否允许进入业务层
      */
-    private boolean allowed(Member user,String path,boolean read) {
-        if (com.ai.aqp.codec.EvaluationWire.PROTOCOL.equals(environment.getProperty("AQP_AGENT_PROTOCOL"))
-                && !customerRoute(path,read)) return false;
+    static boolean allowed(Member user,String path,boolean read) {
+        // 入口只判断项目角色。具体执行时再核验目标授权、部署和判据。
         if(path.startsWith(API+"management/") || !read && path.matches("/aqp/v1/duels/targets(/[^/]+)?"))return user.role().equals("admin");
         if(read || path.equals(API+"password"))return true;
         if(REVIEW.contains(path) || path.matches("/aqp/v1/workflow/issues/[a-fA-F0-9-]{36}/correct"))return user.reviewer();

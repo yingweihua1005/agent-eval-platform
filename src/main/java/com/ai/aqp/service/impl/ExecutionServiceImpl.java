@@ -51,7 +51,7 @@ public class ExecutionServiceImpl implements ExecutionService {
     @Transactional
     public boolean finish(ExecutionId id, TrialResult result, Long elapsedMs) {
         // 只有判分失败可能修改项目保护状态，按项目、批次、试次的顺序加锁，避免和项目级操作反向等待。
-        boolean protect="FAIL".equals(result.verdict()) && !planner.aics();
+        boolean protect="FAIL".equals(result.verdict());
         if (protect) project.lock();
         String state = runs.lockStatus(id.runId());
         // 回包和失联回收都只允许更新 RUNNING。输掉竞争的一方不能再登记失败或推进批次。

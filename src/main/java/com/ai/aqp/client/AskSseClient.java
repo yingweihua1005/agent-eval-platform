@@ -62,6 +62,14 @@ public class AskSseClient {
     @org.springframework.beans.factory.annotation.Autowired
     private AicsClient aics;
 
+    /**
+     * 指示客户端是否实现线上样本交换及检索配置下发。只能向具有该通道的目标发送同步凭据。
+     * @return 已装配线上交换接口时为真，连通性另由同步心跳判定
+     */
+    public boolean supportsExchange() {
+        return !isAics() && channelKey.length()>=32;
+    }
+
     /** @return 当前部署是否专用于客服评测 */
     public boolean isAics() {
         return aics != null && aics.enabled();

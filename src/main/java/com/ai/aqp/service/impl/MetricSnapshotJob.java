@@ -11,7 +11,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MetricSnapshotJob {
     private final MetricArchive archive;
-    private final com.ai.aqp.client.AskSseClient primary;
     private final ReportService reports;
     private final RunService runs;
     /** 只作扫描进度。重启从头扫描，跨实例通过既有唯一键防止覆盖。 */
@@ -20,7 +19,7 @@ public class MetricSnapshotJob {
     /** 逐批独立提交。归档失败留存原始执行记录，不重新请求 Agent 或模型裁判。 */
     @Scheduled(fixedDelay=3000)
     public void collect(){
-        var page=archive.pending(cursor, primary.isAics());
+        var page=archive.pending(cursor);
         if(page.isEmpty())cursor=0;
         for(var row:page){
             cursor=((Number)row.get("id")).longValue();

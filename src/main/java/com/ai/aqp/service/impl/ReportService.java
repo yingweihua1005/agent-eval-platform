@@ -38,7 +38,6 @@ public class ReportService {
 
     private final RunService runs;
     private final MetricArchive archive;
-    private final com.ai.aqp.repository.RunRepository runScope;
     private final IssueService issues;
     private final com.ai.aqp.service.RunPlanner planner;
     private final JdbcTemplate db;
@@ -342,8 +341,7 @@ public class ReportService {
      * @return 21 项指标及各自的纳入清单
      */
     public List<Indicator> metrics(UUID id){
-        // 已归档时不会再经过批次详情入口，读取快照前仍需验证协议。
-        if (!runScope.visible(id.toString())) throw com.ai.aqp.exception.EvaluationException.missing();
+        // 快照查询联查本项目批次并核对摘要与算法版本，未归档时由详情入口校验编号。
         return archive.find(id).orElseGet(()->indicators(id,runs.detail(id).trials()));
     }
 
@@ -385,7 +383,7 @@ public class ReportService {
                 """,(rs,n)->new Opinion(rs.getString(1),rs.getString(2),rs.getString(3),
                 java.time.Instant.ofEpochMilli(rs.getLong(4)).toString()),run.id(),run.digest()).stream().findFirst().orElse(null);
         // 两个入口共用同一次判定。旧报告继续展示当时意见，同时提示当前阻断原因。
-        var blockers=!run.plan().customerEvaluation() && "REGRESSION".equals(scope) ? issues.blockers(run.plan()) : List.<String>of();
+        var blockers="REGRESSION".equals(scope) ? issues.blockers(run.plan()) : List.<String>of();
         // 重判作为独立记录展示并计算裁判用量。原始结论、指标和复核条件始终使用首次写入的试次结果。
         var judgments=regrades.list(run.id());
         // 两次核算共用请求去重集合，重判记录不能再次计入原裁判请求。
@@ -399,7 +397,7 @@ public class ReportService {
                 && rows.stream().anyMatch(t->t.item().spec().criteria()!=null && t.item().spec().criteria().documents()!=null))
             breaches.add("知识库发布版本未绑定");
         // 从默认端切到显式版本时，普通回归也不能绕过变更能力的证据要求。
-        if(!run.plan().customerEvaluation() && "REGRESSION".equals(scope) && request.versionId()!=null && run.plan().environment()!=null) {
+        if(run.plan().canNominate() && "REGRESSION".equals(scope) && request.versionId()!=null && planner.handles(run.plan())) {
             var base=planner.environment();
             if(base==null || base.agent().isBlank())breaches.add("未取得默认发布基线的清单");
             else {
@@ -415,12 +413,12 @@ public class ReportService {
         String advice;
         // 按顺序返回首个阻断原因。即使全题通过，也要验证当前构建、判分版本和项目保护范围。
         if (!"DONE".equals(detail.run().status()) || rows.size()!=planned) advice="未完整执行";
-        else if (run.plan().environment()!=null && "aics-criteria-v1/aics-metrics-v1".equals(run.plan().environment().policy()))
-            advice="客服离线基线 · 不作为发布复核候选";
         else if (run.plan().comparison()!=null) advice="双版本分析专用 · 不作为发布复核候选";
         else if (counts.containsKey("FAIL")) advice="阻断 · 存在失败";
         else if (rows.stream().anyMatch(t->!decided(t) || t.result().trace()==null)) advice="阻断 · 证据不足";
         else if (!"REGRESSION".equals(scope) || !request.sourceTrials().isEmpty()) advice="仅供分析 · 非回归全量";
+        else if (!run.plan().canNominate()) advice="阻断 · 缺少隔离环境、权限或账本证明";
+        else if (!planner.handles(run.plan())) advice="阻断 · 原执行目标未获当前部署授权";
         else if (request.items().stream().anyMatch(i->!standards.approved(i,false))) advice="阻断 · 标准已失效";
         else if (rows.stream().anyMatch(t->t.result().trace().replayed())) advice="阻断 · 含回放试次";
         else if (request.versionId()==null && (!run.plan().build().equals(runs.target().build()) || run.plan().agentPort()!=runs.target().agentPort()))

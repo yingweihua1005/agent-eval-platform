@@ -346,7 +346,6 @@ public class IssueService {
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public RunReceipt advance(UUID issueId,String mode,Action action,UUID key,Member member) {
         String actor=member.name();
-        if (planner.aics()) throw conflict("客服首期只支持原批同版本复现，不接受修复验证");
         boolean full="regress".equals(mode), correction="correct".equals(mode);
         if (correction ? !member.reviewer() : !member.editor()) throw invalid("只有审核人可确认判据纠错");
         fleet.prepareManifests();
