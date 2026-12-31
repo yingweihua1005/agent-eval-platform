@@ -391,6 +391,11 @@ public class ExecutionJournal {
         boolean initial="RUN".equals(w.kind());
         if(initial){
             if(!executions.finish(w.task().id(),r,elapsed))throw conflict("试次状态已更新，请核对占用记录");
+            // 已明确未受理的占位仅用于在途核账。发布失败事实后不留下空执行绑定。
+            if (aics(w.task())) db.update("""
+                DELETE FROM aqp_agent_binding WHERE trial_id=? AND acceptance='NOT_ACCEPTED'
+                  AND turn_ref IS NULL AND session_ref IS NULL AND execution_ref IS NULL
+                """,w.task().id().trialId());
         }else{
             db.update("""
                 INSERT INTO aqp_regrade(trial_id,intent_key,actor,result)

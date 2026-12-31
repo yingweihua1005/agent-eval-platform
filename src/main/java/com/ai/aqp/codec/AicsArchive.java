@@ -16,6 +16,7 @@ import static com.ai.aqp.exception.EvaluationException.conflict;
 @Component
 public class AicsArchive {
     private final SecretKeySpec key;
+    private final java.util.Set<String> revokedIds;
     private final String project;
     private final String keyId;
     private final java.util.Map<String,SecretKeySpec> readable;
@@ -26,6 +27,8 @@ public class AicsArchive {
      * @param env 当前部署的独立密钥和项目授权
      */
     public AicsArchive(Environment env) {
+        revokedIds=java.util.Arrays.stream(env.getProperty("AQP_AICS_REVOKED_STORAGE_IDS","").split(","))
+                .map(String::strip).filter(id->!id.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         keyId=env.getProperty("AQP_AICS_STORAGE_KEY_ID","initial");
         project=env.getProperty("AQP_AICS_PROJECT_KEY","");
         if (!EvaluationWire.PROTOCOL.equals(env.getProperty("AQP_AGENT_PROTOCOL"))) {
@@ -117,9 +120,12 @@ public class AicsArchive {
             var envelope=PlanCodec.decode(raw,Envelope.class);
             var decoder=Base64.getDecoder();
             String id=envelope.id()==null?"initial":envelope.id();
+            if (!readable.containsKey(id)) throw conflict(revokedIds.contains(id)?"KEY_REVOKED":"KEY_RETIRED");
             byte[] data=cipher(readable.get(id),Cipher.DECRYPT_MODE,trial,decoder.decode(envelope.nonce()))
                     .doFinal(decoder.decode(envelope.ciphertext()));
             return PlanCodec.decode(new String(data,StandardCharsets.UTF_8),AgentReply.class);
+        } catch (com.ai.aqp.exception.EvaluationException unavailable) {
+            throw unavailable;
         } catch (GeneralSecurityException | RuntimeException failure) {
             throw conflict("客服原件不可读取");
         }

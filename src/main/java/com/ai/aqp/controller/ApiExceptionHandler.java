@@ -49,6 +49,14 @@ public class ApiExceptionHandler {
                 return ResponseEntity.badRequest().body(Map.of("message","第"+(index+1)+"题："+reason));
             }
         }
+        if (error instanceof org.springframework.web.bind.MethodArgumentNotValidException invalid) {
+            for (var field:invalid.getBindingResult().getFieldErrors()) {
+                var path=java.util.regex.Pattern.compile("items\\[([0-9]+)\\]\\.spec\\.criteria\\.limits.*")
+                        .matcher(field.getField());
+                if (path.matches()) return ResponseEntity.badRequest().body(Map.of("message",
+                        "第"+(Integer.parseInt(path.group(1))+1)+"题：指标阈值名称或范围不支持"));
+            }
+        }
         if(error instanceof org.springframework.dao.DuplicateKeyException ||
            error instanceof org.springframework.dao.EmptyResultDataAccessException)
             return ResponseEntity.status(409).body(Map.of("message","记录重复或版本已变更，请刷新后核对"));

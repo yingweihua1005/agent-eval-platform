@@ -657,6 +657,13 @@ public class AicsClient {
      * @return 签名回执的内部事实，缺证时拒绝
      */
     public JsonNode facts(Task task, AgentReply reply) {
+        // 由冻结计划标识代次，禁止借篡改的信封伪造撤销原因。
+        String id=task.branch().environment().keyId();
+        if (id!=null && !signing.containsKey(id)) {
+            boolean revoked=java.util.Arrays.stream(env.getProperty("AQP_AICS_REVOKED_KEY_IDS","").split(","))
+                    .map(String::strip).anyMatch(id::equals);
+            throw conflict(revoked?"KEY_REVOKED":"KEY_RETIRED");
+        }
         try {
             var facts = verify(reply.aicsProof(), "receipt");
             if (!checked(task, bindings.reference(task.id().trialId()), reply.answer(), reply.aicsProof()).verified()

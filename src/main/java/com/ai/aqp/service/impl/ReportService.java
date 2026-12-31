@@ -38,6 +38,7 @@ public class ReportService {
 
     private final RunService runs;
     private final MetricArchive archive;
+    private final com.ai.aqp.repository.RunRepository runScope;
     private final IssueService issues;
     private final com.ai.aqp.service.RunPlanner planner;
     private final JdbcTemplate db;
@@ -341,6 +342,8 @@ public class ReportService {
      * @return 21 项指标及各自的纳入清单
      */
     public List<Indicator> metrics(UUID id){
+        // 已归档时不会再经过批次详情入口，读取快照前仍需验证协议。
+        if (!runScope.visible(id.toString())) throw com.ai.aqp.exception.EvaluationException.missing();
         return archive.find(id).orElseGet(()->indicators(id,runs.detail(id).trials()));
     }
 
