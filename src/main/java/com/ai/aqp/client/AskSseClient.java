@@ -45,7 +45,7 @@ public class AskSseClient {
     /** @return 本次调用的请求超时秒数，未登记默认连接沿用原值，停用时返回零 */
     public int timeoutSeconds() {
         return db.queryForList("SELECT IF(enabled,timeout_seconds,0) FROM aqp_eval_target WHERE port=?",
-                Integer.class,origin.getPort()).stream().findFirst().orElse(90);
+                Integer.class,origin.getPort()).stream().findFirst().orElse(isAics()?0:90);
     }
     /** 被测账号的认证请求头。 */
     private final String auth;
@@ -58,6 +58,28 @@ public class AskSseClient {
 
     /** 回执应匹配的构建标识。 */
     private final String expectedBuild;
+    /** 由部署显式选择的客服适配器。旧客户端的手工测试构造不注册该适配器。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    private AicsClient aics;
+
+    /**
+     * 指示客户端是否实现线上样本交换及检索配置下发。只能向具有该通道的目标发送同步凭据。
+     * @return 已装配线上交换接口时为真，连通性另由同步心跳判定
+     */
+    public boolean supportsExchange() {
+        return !isAics() && channelKey.length()>=32;
+    }
+
+    /** @return 当前部署是否专用于客服评测 */
+    public boolean isAics() {
+        return aics != null && aics.enabled();
+    }
+
+    /** @return 当前目标的客服适配器，非客服目标拒绝跨协议调用 */
+    public AicsClient aics() {
+        if (!isAics()) throw new IllegalStateException("目标未配置客服协议");
+        return aics;
+    }
     /** 与裁判地址共同参与身份绑定的账号。 */
     private final String principal;
     /** 用于核验回执与槽位的密钥。 */
@@ -96,6 +118,7 @@ public class AskSseClient {
      */
     AskSseClient(AskSseClient source,int port,String build) {
         db=source.db;
+        aics=source.aics;
         expectedBuild=build;
         principal=source.principal;
         origin=URI.create("http://127.0.0.1:"+port);
@@ -142,6 +165,7 @@ public class AskSseClient {
 
     /** @return 实时读取且验签通过的清单，失败返回空字符串 */
     private String readManifest() {
+        if (isAics()) return aics.manifest();
         if (simulation || channelKey.length()<32 || receiptKey.length()<32) return "";
         try {
             var req=request("/api/evaluation/manifest").timeout(Duration.ofSeconds(3))
@@ -170,6 +194,8 @@ public class AskSseClient {
      * @return 回执密钥至少 32 个字符时返回绑定指纹，否则返回空串
      */
     public String binding(String judgeUrl) {
+        if (isAics()) return com.ai.aqp.codec.EvaluationWire.digest(
+                "AICS-EVAL/1/" + principal + "/" + origin.getPort() + "/" + judgeUrl);
         return receiptKey.length()<32?"":java.util.HexFormat.of().formatHex(sign(receiptKey,"binding",principal,judgeUrl));
     }
 
@@ -205,6 +231,7 @@ public class AskSseClient {
      * @return 已核验响应或传输错误，超时绝不重发
      */
     public AgentReply ask(String trialId,String question,int remaining) {
+        if (isAics()) throw new IllegalStateException("客服平台必须绑定完整试次");
         // 按派发时的实际开关复查，避免预检后停用仍继续发送。
         int seconds=Math.min(timeoutSeconds(),remaining);
         if (seconds==0) return AgentReply.error("目标已停用，未发送请求",null);
@@ -519,6 +546,7 @@ public class AskSseClient {
      * @throws com.ai.aqp.exception.EvaluationException 目标暂停、请求失败或来源不匹配
      */
     public com.fasterxml.jackson.databind.JsonNode business(java.util.UUID trial,AgentTrace trace){
+        if (isAics()) throw com.ai.aqp.exception.EvaluationException.conflict("客服评测未开放业务补查");
         var r=trace.receipt();
         if(timeoutSeconds()==0 || simulation || channelKey.length()<32 || receiptKey.length()<32 ||
                 r==null || !environment.equals(r.environment()) || !trace.trusted(r.build()))

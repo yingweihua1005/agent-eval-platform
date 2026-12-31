@@ -50,7 +50,8 @@ async function inspectItem(k){
 }
 // 策略生效时以授权账号稳定分配；未反馈、未曝光均单独计数。
 async function businessPage(id){
-    const data=await api('console/experiments'+(/^\d+$/.test(id||'')?'?version='+id:''));
+    const [data,{health}]=await Promise.all([
+        api('console/experiments'+(/^\d+$/.test(id||'')?'?version='+id:'')),api('quality?samples=false')]);
     if(route!=='business')return '';
     activeQuality=data.current;
     const p=data.current,v=id==null?p.version:Number(id),item=data.history.find(h=>h.version===v);
@@ -60,7 +61,7 @@ async function businessPage(id){
     const rows=data.arms;
     const feedback=row=>item.metric==='SOLVED'?row.replies:row.ratings;
     const enough=item.minimum&&['A','B'].every(arm=>rows.some(r=>r.arm===arm&&feedback(r)>=item.minimum));
-    return heading('业务实验','按策略版本统计授权账号的实际轮次。结论仅描述已收到的反馈。',btn('go','A/B 配置','experiment')+(canWrite&&p.enabled?btn('businessStop','停止当前分流'):''))+
+    return heading('业务实验','按策略版本统计授权账号的实际轮次。结论仅描述已收到的反馈。',btn('go','A/B 配置','experiment')+(canWrite&&health.exchange&&p.enabled?btn('businessStop','停止当前分流'):''))+
         `<section><div class="row"><h2>${esc(item.title||'策略 v'+v)}　<span class="tag">${stateText}</span></h2>
         <select class="pick" id="policyVersion" aria-label="查看策略版本">${data.history.map(h=>`<option value="${h.version}" ${h.version===v?'selected':''}>v${h.version} · ${esc(h.title||(h.active==='true'?'A/B 分流':'默认检索'))}</option>`).join('')}</select></div>
         ${item.title?`<p>${esc(item.hypothesis)}</p><p>${businessMetrics[item.metric]} · 每组至少 ${item.minimum} 份有效反馈 · ${stamp(item.started)} 至 ${stamp(item.deadline)}</p>
@@ -69,7 +70,7 @@ async function businessPage(id){
             esc(o.arm),o.users,o.turns,o.exposures,(o.csat??'—')+' / '+o.ratings,ratio(o.bad,o.ratings)+' / '+o.ratings,
             ratio(o.solved,o.replies)+' / '+o.replies,o.latency+' ms')),'此版本还没有已授权的对话。请先核对分流配置和账号授权，再查看反馈。')+
         `<small>按原始问答时间分组。1–2 分为低分，未评分不进入低分率，未反馈解决状态不进入解决率。反馈解决率不表示首次接触解决率。</small></section>`+
-        (canWrite&&!p.enabled?`<section><details><summary>登记并启动实验</summary><p>使用当前策略 v${p.version} 的 A、B 检索参数及分组标识，对已授权账号的新对话生效。</p>
+        (!health.exchange?'<section>当前目标未接入线上质检交换通道，历史实验仍可查阅。</section>':canWrite&&!p.enabled?`<section><details><summary>登记并启动实验</summary><p>使用当前策略 v${p.version} 的 A、B 检索参数及分组标识，对已授权账号的新对话生效。</p>
         <form id="businessForm"><div class="grid"><label>实验名称<input required maxlength="100" name="title"></label>
         <label>主要指标<select name="metric"><option value="SOLVED">反馈解决率</option><option value="CSAT">满意度均分</option><option value="BAD">低分率</option></select></label>
         <label>每组最少反馈数<input required type="number" name="minimum" min="1" max="1000000" value="30"></label>

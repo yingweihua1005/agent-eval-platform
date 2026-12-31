@@ -44,7 +44,8 @@ public class LocalAccessFilter extends OncePerRequestFilter {
      * @param read 是否为读取
      * @return 是否允许进入业务层
      */
-    private boolean allowed(Member user,String path,boolean read) {
+    static boolean allowed(Member user,String path,boolean read) {
+        // 入口只判断项目角色。具体执行时再核验目标授权、部署和判据。
         if(path.startsWith(API+"management/") || !read && path.matches("/aqp/v1/duels/targets(/[^/]+)?"))return user.role().equals("admin");
         if(read || path.equals(API+"password"))return true;
         if(REVIEW.contains(path) || path.matches("/aqp/v1/workflow/issues/[a-fA-F0-9-]{36}/correct"))return user.reviewer();

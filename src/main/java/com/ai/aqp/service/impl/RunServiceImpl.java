@@ -35,6 +35,30 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunServiceImpl implements RunService {
 
     private final RunPlanner planner;
+    private final com.ai.aqp.repository.AicsBindingRepository bindings;
+
+    /**
+     * 展示阻塞原因、连续等待上限和交付观测。
+     * @param id 批次编号
+     * @return 控制库实时状态
+     */
+    @Override
+    public java.util.Map<String,Object> queue(UUID id) {
+        var rows=db.queryForList("""
+            SELECT eval_block_reason AS reason,
+                   CASE WHEN eval_block_reason='DAILY_BUDGET' THEN TIMESTAMPDIFF(SECOND,NOW(),CURRENT_DATE+INTERVAL 1 DAY)
+                        WHEN eval_block_reason IN ('VERSION_DRIFT','WAITING_TARGET')
+                        THEN GREATEST(0,1800-TIMESTAMPDIFF(SECOND,eval_blocked_at,NOW(3))) END AS remaining,
+                   (SELECT COUNT(*) FROM aqp_agent_binding b WHERE b.run_id=r.run_id AND delivery_state='MISSING') AS missing,
+                   (SELECT COUNT(*) FROM aqp_agent_binding b WHERE b.run_id=r.run_id AND delivery_state='RECEIVED') AS delivered
+            FROM aqp_run r WHERE run_id=? AND plan->>'$.environment.policy'='aics-criteria-v1/aics-metrics-v1'
+            """,id.toString());
+        // 普通计划没有交付回执，未知批次仍返回 404。
+        if (!rows.isEmpty()) return rows.getFirst();
+        runs.find(id).orElseThrow(EvaluationException::missing);
+        return java.util.Map.of();
+    }
+    private final com.ai.aqp.codec.AicsArchive archive;
     private final org.springframework.jdbc.core.JdbcTemplate db;
 
     /**
@@ -68,6 +92,7 @@ public class RunServiceImpl implements RunService {
      */
     void validateScope(RunRequest request, boolean lock) {
         if (lock) project.lock();
+        if (request.parentId()!=null && planner.aics()) bindings.requireLiveSources(request);
         checkLimits(request.items().size()*request.repeats(),request.parentId());
         String kind = standards.kind(request.snapshotId());
         if (request.selection()!=null && java.util.Set.of("BASE_CASE","BAD_CASE","FULL_REGRESSION").contains(request.selection())) {
@@ -170,7 +195,7 @@ public class RunServiceImpl implements RunService {
         lineage.bind(id,submission.request());
         var request=submission.request();
         // 失败子集复测不能替代全量回归，即使部分题目刚好覆盖当前保护范围。
-        if ("REGRESSION".equals(standards.kind(request.snapshotId())) && request.sourceTrials().isEmpty())
+        if (preview.plan().canNominate() && "REGRESSION".equals(standards.kind(request.snapshotId())) && request.sourceTrials().isEmpty())
             project.nominate(id,request.items());
         UUID parent = submission.request().parentId();
         if (parent != null) quality.inheritVerification(parent.toString(),id);
@@ -219,7 +244,26 @@ public class RunServiceImpl implements RunService {
      */
     @Override
     public TrialDetail evidence(UUID id) {
-        return trials.find(id).orElseThrow(EvaluationException::missing);
+        var detail=trials.find(id).orElseThrow(EvaluationException::missing);
+        var result=detail.result();
+        if (result==null || result.trace()==null || !"AICS".equals(result.trace().source())) return detail;
+        // 明细按次复核部署、授权和原件。离线时仍可查非敏感统计。
+        var rows=db.queryForList("""
+            SELECT t.run_id,a.reply FROM aqp_execution_attempt a JOIN aqp_trial t USING(trial_id)
+            WHERE a.kind='RUN' AND a.trial_id=? AND a.reply IS NOT NULL AND a.proof_until>UTC_TIMESTAMP(3)
+            """,id.toString());
+        if (rows.size()!=1 || !planner.aics()) return detail;
+        String run=rows.getFirst().get("run_id").toString();
+        var branch=runs.branch(run);
+        var client=planner.customer();
+        if (!client.authorized(branch.environment())) return detail;
+        var reply=archive.open(id.toString(),rows.getFirst().get("reply").toString());
+        client.facts(new com.ai.aqp.service.ExecutionService.Task(
+                new com.ai.aqp.service.ExecutionService.ExecutionId(run,id.toString()),detail.item().spec(),branch),reply);
+        if (!com.ai.aqp.grader.AicsGrader.safe(reply.answer())) return detail;
+        var visible=new com.ai.aqp.dto.TrialResult(result.verdict(),result.reason(),reply.answer(),
+                result.trace(),result.checks(),result.review(),result.assessment());
+        return new TrialDetail(detail.id(),detail.position(),detail.item(),detail.status(),detail.elapsedMs(),visible);
     }
 
     /**
@@ -230,6 +274,9 @@ public class RunServiceImpl implements RunService {
     @Override
     @Transactional
     public void cancel(UUID id) {
+        // 历史可读不等于当前执行器可以操作旧部署的队列。
+        var plan=runs.find(id).orElseThrow(EvaluationException::missing).plan();
+        if (!planner.handles(plan)) throw conflict("请在获授权的原执行目标取消该批次");
         for(String runId:runs.cancellationScope(id.toString())) cancelOne(runId);
     }
 

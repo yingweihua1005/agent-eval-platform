@@ -24,9 +24,12 @@ public class ExecutionJournal {
     private final StandardRepository standards;
     private final JdbcTemplate db;
     private final ExecutionService executions;
+    private final AicsBindingRepository bindings;
+    private final com.ai.aqp.service.RunPlanner planner;
     private final TrialRepository trials;
     private final RunRepository runs;
     private final QualityRepository quality;
+    private final com.ai.aqp.codec.AicsArchive archive;
     /** 整体时限包含预检、问答和评分，过期由下一次调度接管。 */
     @Value("${AQP_EXECUTION_SECONDS:150}") private int seconds;
 
@@ -40,6 +43,70 @@ public class ExecutionJournal {
      */
     public record Work(String owner,Task task,String kind,String stage,AgentReply reply) {}
 
+    /**
+     * 以冻结的策略版本选择时钟，禁止从当前部署推测旧试次所属协议。
+     * @param task 原始试次
+     * @return 是否使用客服协议
+     */
+    public static boolean aics(Task task) {
+        return task.branch()!=null && task.branch().environment()!=null
+                && "aics-criteria-v1/aics-metrics-v1".equals(task.branch().environment().policy());
+    }
+
+    /**
+     * 首次领取时将旧字段用作当前阶段的写入期限，原执行期限另行保留。
+     * @param owner 本次领取凭证
+     */
+    private void initialize(String owner) {
+        db.update("""
+            UPDATE aqp_execution_attempt SET execution_deadline=deadline,owner_version=1,
+            lease_until=LEAST(deadline,TIMESTAMPADD(SECOND,15,NOW(3))) WHERE owner_key=?
+            """,owner);
+    }
+
+    /**
+     * 仅持有者能续期，过期不复活。
+     * @param work 当前尝试
+     * @return 是否仍有写入权
+     */
+    public boolean renew(Work work) {
+        return db.update("""
+            UPDATE aqp_execution_attempt SET lease_until=LEAST(deadline,TIMESTAMPADD(SECOND,15,NOW(3)))
+            WHERE owner_key=? AND lease_until>NOW(3) AND finished_at IS NULL AND deadline>NOW(3)
+            """,work.owner())==1;
+    }
+
+    /**
+     * 丢失提交响应与崩溃共用一个核账窗口。恢复者再次失权只能收口。
+     * @param w 持有者
+     * @return 是否抢到唯一只读核账资格
+     */
+    public boolean reconcile(Work w) {
+        return db.update("""
+            UPDATE aqp_execution_attempt SET stage='RECONCILING',recovery_count=1,
+            recovery_deadline=TIMESTAMPADD(SECOND,30,NOW(3)), deadline=TIMESTAMPADD(SECOND,30,NOW(3))
+            WHERE owner_key=? AND stage='AGENT' AND recovery_count=0 AND lease_until>NOW(3)
+            AND execution_deadline IS NOT NULL AND finished_at IS NULL
+            """,w.owner())==1;
+    }
+
+    /**
+     * 保存最小投影和原件的关联摘要，核账不保留第二份答复。
+     * @param w 已登记裁判派发的持有者
+     * @param reply 原答及签名
+     * @return 仍持有执行资格且审计已写入
+     */
+    private boolean projection(Work w,AgentReply reply) {
+        String original=com.ai.aqp.codec.EvaluationWire.digest(reply.aicsProof().path("receipt").asText());
+        String projected=com.ai.aqp.codec.EvaluationWire.digest(com.ai.aqp.grader.ModelJudge.projection(
+                w.task().spec().question(),reply.answer(),"",w.task().spec().gold(),""));
+        return db.update("""
+            UPDATE aqp_execution_attempt SET source_digest=?,projection_digest=?,projection_policy='aics-safe-v1'
+            WHERE owner_key=? AND stage='JUDGING' AND lease_until>NOW(3)
+              AND execution_deadline>NOW(3) AND deadline>NOW(3)
+            """,original,projected,w.owner())==1;
+    }
+
     /** @return 当前时间起的整体执行时限，单位秒 */
     private int duration() { return Math.clamp(seconds,5,600); }
 
@@ -51,19 +118,46 @@ public class ExecutionJournal {
     public Optional<Work> claim() {
         String owner=UUID.randomUUID().toString();
         var lost=db.query("""
-            SELECT a.id,a.trial_id,a.kind,a.stage,a.reply,t.run_id
+            SELECT a.id,a.trial_id,a.kind,a.stage,a.reply,t.run_id,a.execution_deadline>NOW(3) AS in_budget
             FROM aqp_execution_attempt a JOIN aqp_trial t ON t.trial_id=a.trial_id
-            WHERE a.finished_at IS NULL AND a.deadline<=NOW(3)
+            JOIN aqp_run r ON r.run_id=t.run_id
+            WHERE a.finished_at IS NULL AND (a.deadline<=NOW(3) OR a.lease_until<=NOW(3))
+            AND IF(a.execution_deadline IS NULL, ? IS NULL, ? IS NOT NULL)
+            AND (a.execution_deadline IS NULL OR a.stage NOT IN ('CLAIMED','AGENT','ANSWERED')
+                OR a.execution_deadline<=TIMESTAMPADD(SECOND,-30,NOW(3))
+                OR EXISTS(SELECT 1 FROM aqp_eval_worker w WHERE w.worker_key=? AND
+            """+RunRepository.WORKER_MATCH+"""
+                ))
             ORDER BY a.deadline LIMIT 1 FOR UPDATE OF a SKIP LOCKED
             """,(rs,n)->{
                 String run=rs.getString("run_id"),trial=rs.getString("trial_id"),body=rs.getString("reply");
                 var item=trials.find(UUID.fromString(trial)).orElseThrow().item();
-                return Map.entry(rs.getLong("id"),new Work(owner,new Task(new ExecutionId(run,trial),
-                    item.spec(),runs.branch(run)),rs.getString("kind"),rs.getString("stage"),
-                    body==null?null:PlanCodec.decode(body,AgentReply.class)));
-            });
+                var task=new Task(new ExecutionId(run,trial),item.spec(),runs.branch(run));
+                AgentReply reply=null;
+                // 只读恢复在事务外重新授权后才读取客服密文。
+                if (!aics(task) && body!=null && !"SCORED".equals(rs.getString("stage"))) {
+                    reply=PlanCodec.decode(body,AgentReply.class);
+                }
+                String stage=rs.getString("stage");
+                if (aics(task)) stage=AicsRecovery.takeover(stage,rs.getBoolean("in_budget"));
+                return Map.entry(rs.getLong("id"),new Work(owner,task,rs.getString("kind"),stage,reply));
+            },planner.workerKey(),planner.workerKey(),planner.workerKey());
         if(!lost.isEmpty()){
             var entry=lost.getFirst();
+            var prior=entry.getValue();
+            if (aics(prior.task())) {
+                // 接管仅获得收口或单次核账权限，不改变原收费期限。
+                String stage=prior.stage();
+                // 恢复者再次失权只给本地终结宽限，原恢复截止不变。未发题不得获得额外预算。
+                db.update("""
+                    UPDATE aqp_execution_attempt SET owner_key=?,owner_version=owner_version+1,
+                    deadline=IF(? AND execution_deadline>NOW(3),execution_deadline,
+                        TIMESTAMPADD(SECOND,30,NOW(3))),
+                    lease_until=LEAST(deadline,TIMESTAMPADD(SECOND,15,NOW(3))) WHERE id=?
+                    """,owner,AicsRecovery.keepExecutionDeadline(stage),entry.getKey());
+                if ("LOOKUP".equals(stage) && !reconcile(prior)) stage="RECONCILING";
+                return Optional.of(new Work(owner,prior.task(),prior.kind(),stage,prior.reply()));
+            }
             db.update("UPDATE aqp_execution_attempt SET owner_key=?,deadline=TIMESTAMPADD(SECOND,?,NOW(3)) WHERE id=?",
                     owner,duration(),entry.getKey());
             return Optional.of(entry.getValue());
@@ -76,6 +170,7 @@ public class ExecutionJournal {
                 INSERT INTO aqp_execution_attempt(intent_key,kind,trial_id,actor,owner_key,stage,deadline)
                 SELECT ?,'RUN',?,created_by,?,'CLAIMED',TIMESTAMPADD(SECOND,?,NOW(3)) FROM aqp_run WHERE run_id=?
                 """,trial,trial,owner,duration(),task.id().runId());
+            if (aics(task)) initialize(owner);
             return new Work(owner,task,"RUN","CLAIMED",null);
         });
     }
@@ -96,9 +191,9 @@ public class ExecutionJournal {
         var rows=db.queryForList("SELECT run_id FROM aqp_trial WHERE trial_id=? FOR UPDATE",String.class,id);
         if(rows.isEmpty())throw missing();
         var prior=db.queryForList("""
-            SELECT trial_id FROM aqp_execution_attempt WHERE kind='REGRADE' AND intent_key=?
-            UNION SELECT trial_id FROM aqp_regrade WHERE intent_key=?
-            """,String.class,intent,intent);
+            SELECT IF(BINARY actor=?,trial_id,'') FROM aqp_execution_attempt WHERE kind='REGRADE' AND intent_key=?
+            UNION SELECT IF(BINARY actor=?,trial_id,'') FROM aqp_regrade WHERE intent_key=?
+            """,String.class,actor,intent,actor,intent);
         if(!prior.isEmpty()){
             if(!prior.equals(List.of(id)))throw conflict("操作编号已用于其他试次");
             return Optional.empty();
@@ -109,24 +204,34 @@ public class ExecutionJournal {
             """,Integer.class,id)>0)throw conflict("存在进行中或待核实的调用，请先在运行保障中核账");
         var detail=trials.find(trial).orElseThrow();
         var r=detail.result();
-        if(r==null || r.answer()==null || r.trace()==null)throw invalid("缺少原答或执行证据");
+        var task=new Task(new ExecutionId(rows.getFirst(),id),detail.item().spec(),runs.branch(rows.getFirst()));
+        if (aics(task)!=planner.aics()) throw conflict("协议不匹配");
         // V15 起优先使用评分前的原始证据。旧数据只允许沿用原记录已确认的判据。
         var saved=db.queryForList("""
             SELECT reply FROM aqp_execution_attempt WHERE kind='RUN' AND trial_id=? AND reply IS NOT NULL
+              AND (execution_deadline IS NULL OR proof_until>UTC_TIMESTAMP(3))
               AND (problem IS NULL OR problem LIKE 'JUDGE%' OR problem='SCORING')
             """,String.class,id);
+        if (!AicsRecovery.hasSource(aics(task),r,!saved.isEmpty())) throw invalid("缺少有效原答或执行证据");
         if(saved.isEmpty() && r.checks().isEmpty() && r.review()==null && r.assessment()==null)
             throw invalid("原答归属未核实或缺少判据");
         var reply=saved.isEmpty()?new AgentReply(r.answer(),r.trace(),null,true,r.review()==null?"":r.review().evidence()):
-                PlanCodec.decode(saved.getFirst(),AgentReply.class);
+                aics(task)?archive.open(id,saved.getFirst()):PlanCodec.decode(saved.getFirst(),AgentReply.class);
         if(!reply.verified() || reply.error()!=null)throw invalid("原答归属未核实");
         if(detail.item().spec().gold()!=null && !policies.ready())throw conflict("裁判暂停或未配置");
-        var task=new Task(new ExecutionId(rows.getFirst(),id),detail.item().spec(),null);
+        if (aics(task)) planner.customer().facts(task,reply);
         String owner=UUID.randomUUID().toString();
         db.update("""
             INSERT INTO aqp_execution_attempt(intent_key,kind,trial_id,actor,owner_key,stage,reply,deadline)
             VALUES (?,'REGRADE',?,?,?,'ANSWERED',?,TIMESTAMPADD(SECOND,?,NOW(3)))
-            """,intent,id,actor,owner,PlanCodec.encode(reply),duration());
+            """,intent,id,actor,owner,aics(task)?null:PlanCodec.encode(reply),duration());
+        if (aics(task)) {
+            initialize(owner);
+            db.update("""
+                UPDATE aqp_execution_attempt a JOIN aqp_execution_attempt b ON b.trial_id=a.trial_id AND b.kind='RUN'
+                SET a.proof_until=b.proof_until,a.judge_binding=? WHERE a.owner_key=?
+                """,task.spec().gold()==null?null:planner.judgeBinding(),owner);
+        }
         return Optional.of(new Work(owner,task,"REGRADE","ANSWERED",reply));
     }
 
@@ -150,23 +255,64 @@ public class ExecutionJournal {
      */
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public int dispatch(Work w,boolean judge){
+        return dispatch(w,judge,w.reply());
+    }
+
+    /**
+     * 付费意图与原件、投影摘要在同一事务提交。事务失败不能启动网络请求。
+     * @param w 领取现场
+     * @param judge 是否派发裁判
+     * @param reply 已核验原答
+     * @return 可用秒数或拒绝码
+     */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public int dispatch(Work w,boolean judge,AgentReply reply){
+        if(aics(w.task()) && judge) {
+            var item=trials.find(UUID.fromString(w.task().id().trialId())).orElseThrow().item();
+            if (item.caseId()==null || !standards.approved(item,true)) return -2;
+            if ("REGRADE".equals(w.kind()) && db.queryForObject("""
+                    SELECT COUNT(*) FROM aqp_execution_attempt WHERE owner_key=? AND judge_binding=?
+                    """,Integer.class,w.owner(),planner.judgeBinding())!=1) return -2;
+        }
         if(!available(judge,true))return 0;
         // 额度检查已取得额度行锁。排队期间可能撤销标准或到期，派发前再次核对；
         // 已发出的问答只保留本次证据，不因后续停用而丢弃原答或阻止历史重判。
         if(!judge){
             var item=trials.find(UUID.fromString(w.task().id().trialId())).orElseThrow().item();
             if(item.caseId()!=null && standards.expired(item,true))return -2;
+            if (aics(w.task()) && !bindings.replayAllowed(w.task())) return -2;
         }
         int changed=db.update(judge?"""
             UPDATE aqp_execution_attempt SET stage='JUDGING',judge_at=NOW(3)
             WHERE owner_key=? AND stage='ANSWERED' AND deadline>NOW(3)
+            AND (execution_deadline IS NULL OR proof_until>UTC_TIMESTAMP(3))
+            AND (execution_deadline IS NULL OR (lease_until>NOW(3) AND execution_deadline>TIMESTAMPADD(SECOND,2,NOW(3))))
             """:"""
             UPDATE aqp_execution_attempt SET stage='AGENT',agent_at=NOW(3)
             WHERE owner_key=? AND stage='CLAIMED' AND deadline>NOW(3)
+            AND (execution_deadline IS NULL OR (execution_deadline>NOW(3) AND lease_until>NOW(3)))
             """,w.owner());
         if(changed!=1)return -1;
-        return db.queryForObject("SELECT GREATEST(1,TIMESTAMPDIFF(SECOND,NOW(3),deadline)) FROM aqp_execution_attempt WHERE owner_key=?",
+        if (!judge && aics(w.task())) bindings.prepare(w.task());
+        if (judge && aics(w.task()) && !projection(w,reply)) throw conflict("裁判投影登记失败");
+        return db.queryForObject("SELECT GREATEST(1,TIMESTAMPDIFF(SECOND,NOW(3),LEAST(deadline,COALESCE(execution_deadline,deadline)))) FROM aqp_execution_attempt WHERE owner_key=?",
                 Integer.class,w.owner());
+    }
+
+    /**
+     * 接管者仅能在授权复核后读取首次原件。重判不产生密文副本。
+     * @param w 当前领取现场
+     * @return 尚未过期的原件
+     */
+    public AgentReply restore(Work w) {
+        var rows=db.queryForList("""
+            SELECT b.reply FROM aqp_execution_attempt a JOIN aqp_execution_attempt b
+              ON a.trial_id=b.trial_id AND b.kind='RUN'
+            WHERE a.owner_key=? AND a.stage='ANSWERED' AND a.lease_until>NOW(3) AND a.finished_at IS NULL
+              AND b.proof_until>UTC_TIMESTAMP(3) AND b.reply IS NOT NULL
+            """,String.class,w.owner());
+        if (rows.size()!=1) throw conflict("原答不可恢复");
+        return archive.open(w.task().id().trialId(),rows.getFirst());
     }
 
     /**
@@ -175,14 +321,31 @@ public class ExecutionJournal {
      * @param reply 实际响应，含知识证据
      * @return 是否仍持有该任务
      */
+    @Transactional
     public boolean answered(Work w,AgentReply reply){
         var usage=reply.trace()==null?null:reply.trace().usage();
         Long tokens=usage!=null && usage.input()!=null && usage.output()!=null && usage.calls()==usage.reported()
                 ?usage.input()+usage.output():null;
+        String stored=aics(w.task())?archive.seal(w.task().id().trialId(),reply):PlanCodec.encode(reply);
+        if (aics(w.task()) && reply.aicsProof()!=null) {
+            var facts=PlanCodec.decode(reply.aicsProof().get("receipt").textValue(),com.fasterxml.jackson.databind.JsonNode.class);
+            var until=java.time.LocalDateTime.ofInstant(java.time.Instant.parse(facts.get("expiresAt").asText()),
+                    java.time.ZoneOffset.UTC);
+            boolean changed=db.update("""
+                UPDATE aqp_execution_attempt SET stage='ANSWERED',reply=?,proof_until=?,agent_tokens=?,
+                deadline=IF(execution_deadline>NOW(3),execution_deadline,deadline),
+                lease_until=LEAST(deadline,TIMESTAMPADD(SECOND,15,NOW(3)))
+                WHERE owner_key=? AND stage IN ('AGENT','RECONCILING') AND deadline>NOW(3)
+                AND lease_until>NOW(3) AND finished_at IS NULL
+                """,stored,until,tokens,w.owner())==1;
+            if (changed) bindings.verified(w.task().id().trialId(),until);
+            return changed;
+        }
         return db.update("""
             UPDATE aqp_execution_attempt SET stage='ANSWERED',reply=?,agent_tokens=?
-            WHERE owner_key=? AND stage='AGENT' AND deadline>NOW(3)
-            """,PlanCodec.encode(reply),tokens,w.owner())==1;
+            WHERE owner_key=? AND stage IN ('AGENT','RECONCILING') AND deadline>NOW(3)
+            AND (lease_until IS NULL OR lease_until>NOW(3))
+            """,stored,tokens,w.owner())==1;
     }
 
     /**
@@ -193,12 +356,19 @@ public class ExecutionJournal {
      * @return 是否可以继续汇总
      */
     public boolean scored(Work w,TrialResult r,String problem){
+        // 原答只留在受控 reply。报告、重判和历史导出不复制问答或裁判自由文本。
+        if (aics(w.task())) {
+            var review=r.review()==null?null:r.review().withoutContent();
+            r=new TrialResult(r.verdict(),review==null?r.reason():"行为判分 "+r.verdict(),
+                    null,r.trace(),r.checks(),review,r.assessment());
+        }
         var bill=r.review()==null?null:r.review().billing();
         String message=problem==null?null:r.review()!=null?r.review().rationale():r.reason();
         // 任务过期即失去回写权，即使接管器还未更新 owner_key 也不能发布迟到判分。
         return db.update("""
             UPDATE aqp_execution_attempt SET stage='SCORED',scored=?,problem=?,reason=LEFT(?,500),judge_tokens=?
             WHERE owner_key=? AND finished_at IS NULL AND stage<>'SCORED' AND deadline>NOW(3)
+            AND (lease_until IS NULL OR lease_until>NOW(3))
             """,PlanCodec.encode(r),problem,message,bill==null?null:bill.input()+bill.output(),w.owner())==1;
     }
 
@@ -211,7 +381,8 @@ public class ExecutionJournal {
     public Optional<Map.Entry<TrialResult,Long>> publish(Work w){
         var rows=db.queryForList("""
             SELECT id,scored,TIMESTAMPDIFF(MICROSECOND,started_at,NOW(3)) DIV 1000 AS elapsed
-            FROM aqp_execution_attempt WHERE owner_key=? AND stage='SCORED' FOR UPDATE
+            FROM aqp_execution_attempt WHERE owner_key=? AND stage='SCORED'
+              AND (lease_until IS NULL OR lease_until>NOW(3)) FOR UPDATE
             """,w.owner());
         if(rows.isEmpty())return Optional.empty();
         var row=rows.getFirst();
@@ -220,6 +391,11 @@ public class ExecutionJournal {
         boolean initial="RUN".equals(w.kind());
         if(initial){
             if(!executions.finish(w.task().id(),r,elapsed))throw conflict("试次状态已更新，请核对占用记录");
+            // 已明确未受理的占位仅用于在途核账。发布失败事实后不留下空执行绑定。
+            if (aics(w.task())) db.update("""
+                DELETE FROM aqp_agent_binding WHERE trial_id=? AND acceptance='NOT_ACCEPTED'
+                  AND turn_ref IS NULL AND session_ref IS NULL AND execution_ref IS NULL
+                """,w.task().id().trialId());
         }else{
             db.update("""
                 INSERT INTO aqp_regrade(trial_id,intent_key,actor,result)

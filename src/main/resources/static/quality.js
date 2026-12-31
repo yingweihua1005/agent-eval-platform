@@ -212,6 +212,7 @@ function samplingForm(){
     <details><summary>最近发布记录</summary>${history.map(h=>`<details><summary>v${h.version} · ${esc(h.actor)} · ${esc(h.created_at)}</summary><pre>${esc(JSON.stringify(JSON.parse(h.config),null,2))}</pre></details>`).join('')}</details></details>`;
     $('addRule').onclick=()=>$('rules').insertAdjacentHTML('beforeend',ruleFields({name:'',type:'NORMAL',priority:1+Math.max(0,...Array.from($('rules').querySelectorAll('[name=priority]'),x=>Number(x.value))),percent:10,daily:100,slowMs:10000}));
     $('rules').onclick=e=>{if(e.target.hasAttribute('data-remove'))e.target.closest('fieldset').remove()};
+    if(!dashboard.health.exchange)$('samplingPlan').querySelector('button[type=submit]').disabled=true;
     $('samplingPlan').onsubmit=async e=>{
         e.preventDefault();
         const rules=Array.from($('rules').children,f=>{
@@ -254,6 +255,7 @@ async function showQuality(area,seq){
 // 根据同步状态和策略版本提示工作台与客服端是否连通。
 function healthText(){
     const {health:h,policy:p}=dashboard;
+    if(!h.exchange)return '当前目标未接入线上质检交换通道，可查看历史记录和配置';
     return (h.failures>=3?'同步告警 · 连续失败 '+h.failures+' 次':!h.connected?'质检通道未连接':h.version!==p.version||sampling&&sampling.plan.version!==h.samplingVersion?'配置同步中':'已连接 · '+(h.experimenting?'分流中':p.enabled?'未分流，请核对授权和到期时间':'默认检索'))+
         ' · 抽检 v'+h.samplingVersion+' · 有效账号 '+h.matched+' · 待确认 '+(h.pending<0?'未知':h.pending)+' · 最近同步 '+(h.synced?new Date(h.synced).toLocaleTimeString():'暂无');
 }
@@ -325,9 +327,10 @@ function drawInbox(){
         ${reviewHtml(r)}<div class="meta"><b>${row.confirmedCause?'已确认根因':'裁判建议'} · ${esc(causes[row.confirmedCause||r?.cause]||'暂无')}</b>
         <p>${esc(row.confirmedReason||r?.rationale||'等待判分')}</p></div>
         <div class="actions">${runId?`<a href="#run/${runId}">加入用例后试跑${esc(names[row.verification])} · 查看与再验证 →</a> <a href="#issues/${encodeURIComponent(s.turnId)}">跟踪审核与回归 →</a>`:isBad(row)?'<button class="primary" id="promoteOnline">确认根因并转标准答案 →</button>':''}
-        ${status==='ERROR'?'<button id="retryReview">重新判分</button>':''}<a target="_blank" rel="noreferrer" href="${href}">查看单轮诊断 ↗</a></div>`;
+        ${status==='ERROR'?'<button id="retryReview">重新判分</button>':''}${dashboard.health.exchange?`<a target="_blank" rel="noreferrer" href="${href}">查看单轮诊断 ↗</a>`:''}</div>`;
     if(!target.editable){for(const b of $('sampleDetail').querySelectorAll('button'))b.hidden=true;return;}
     if($('promoteOnline'))$('promoteOnline').onclick=()=>openPromotion('online',s.turnId,s.question,s.answer,r,r?.rationale);
+    if($('retryReview'))$('retryReview').disabled=!dashboard.health.exchange;
     if($('retryReview'))$('retryReview').onclick=async()=>{
         try{await api('quality/retry/'+s.turnId,{});await showQuality('quality',generation);}catch(e){fail(e);}
     };
@@ -437,7 +440,8 @@ function drawExperiment(){
     $('applyBase').parentElement.hidden=!baseOnly;
     form.querySelector('button[type=submit]').hidden=baseOnly;
     if(baseOnly)$('experiment').querySelector('h2').textContent='默认检索参数';
-    if(!target.editable){
+    if(!health.exchange)$('restoreVersion').disabled=true;
+    if(!target.editable||!health.exchange){
         for(const control of form.elements)control.disabled=true;
     }
     drawMetrics();

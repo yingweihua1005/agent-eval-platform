@@ -35,6 +35,28 @@ public class ApiExceptionHandler {
     @ExceptionHandler({org.springframework.web.bind.MethodArgumentNotValidException.class,
         org.springframework.web.bind.ServletRequestBindingException.class, RuntimeException.class})
     public ResponseEntity<Map<String,String>> failure(Exception error) {
+        // 未知字段由反序列化层拒绝，错误信息只返回题号和固定能力名称。
+        if (error instanceof org.springframework.http.converter.HttpMessageNotReadableException
+                && error.getCause() instanceof com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException unknown) {
+            int index=unknown.getPath().stream().mapToInt(com.fasterxml.jackson.databind.JsonMappingException.Reference::getIndex)
+                    .filter(i->i>=0).findFirst().orElse(-1);
+            if (index>=0) {
+                String reason=switch (unknown.getPropertyName()) {
+                    case "turns","messages","conversation" -> "不支持多轮脚本";
+                    default -> unknown.getPath().stream().anyMatch(p->"limits".equals(p.getFieldName()))
+                            ? "不支持该指标阈值" : "包含未支持的题目字段";
+                };
+                return ResponseEntity.badRequest().body(Map.of("message","第"+(index+1)+"题："+reason));
+            }
+        }
+        if (error instanceof org.springframework.web.bind.MethodArgumentNotValidException invalid) {
+            for (var field:invalid.getBindingResult().getFieldErrors()) {
+                var path=java.util.regex.Pattern.compile("items\\[([0-9]+)\\]\\.spec\\.criteria\\.limits.*")
+                        .matcher(field.getField());
+                if (path.matches()) return ResponseEntity.badRequest().body(Map.of("message",
+                        "第"+(Integer.parseInt(path.group(1))+1)+"题：指标阈值名称或范围不支持"));
+            }
+        }
         if(error instanceof org.springframework.dao.DuplicateKeyException ||
            error instanceof org.springframework.dao.EmptyResultDataAccessException)
             return ResponseEntity.status(409).body(Map.of("message","记录重复或版本已变更，请刷新后核对"));

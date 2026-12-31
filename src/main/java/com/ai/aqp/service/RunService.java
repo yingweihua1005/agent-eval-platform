@@ -24,6 +24,13 @@ public interface RunService {
     RunTarget target();
 
     /**
+     * 客服队首阻塞信息及终帧交付统计。
+     * @param id 批次编号
+     * @return 只读状态，非客服批次为空
+     */
+    java.util.Map<String,Object> queue(UUID id);
+
+    /**
      * 预检批次请求。
      *
      * <p>按请求核对题集快照、父批次和目标环境。读取部署清单后计算计划摘要，供正式提交时复核。</p>

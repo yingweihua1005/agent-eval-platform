@@ -93,6 +93,12 @@ public record Review(String model, String verdict, boolean categoryOk, int relev
      * @param reasoning 推理令牌数
      */
     public record Billing(String requestId,long input,long output,Long cached,Long reasoning) {}
+
+    /** @return 客服报告仅保留评分和费用，自由文本及外部证据不进入派生副本 */
+    public Review withoutContent() {
+        return new Review(model,verdict,categoryOk,relevance,grounded,compliant,overall,required,prohibited,faith,
+                cause,"行为判分 "+verdict,"","",billing,null,null,policyVersion);
+    }
     /**
      * 创建尚未附加工具摘要和计费用量的评分记录。
      *

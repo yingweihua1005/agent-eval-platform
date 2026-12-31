@@ -155,7 +155,7 @@ public class ImportService {
         if (c==null) c=new CaseContext("","","","","","");
         else c=new CaseContext(clean(c.external()),clean(c.initial()),clean(c.intent()),
                 clean(c.tags()),clean(c.basis()),clean(c.risk()));
-        return hash(PlanCodec.encode(new CaseSpec(spec.question().strip(),spec.must(),spec.forbid(),spec.gold(),c,spec.criteria(),spec.profile())));
+        return hash(PlanCodec.encode(new CaseSpec(spec.question().strip(),spec.must(),spec.forbid(),spec.gold(),c,spec.criteria(),spec.profile(),spec.aics())));
     }
 
     /**
@@ -178,7 +178,7 @@ public class ImportService {
     private CaseSpec parse(JsonNode row) {
         if (!row.isObject()) throw invalid("需要 JSON 对象");
         row.fields().forEachRemaining(f -> {
-            if (("profile".equals(f.getKey()) || "criteria".equals(f.getKey())) && f.getValue().isObject()) return;
+            if (("aics".equals(f.getKey()) || "profile".equals(f.getKey()) || "criteria".equals(f.getKey())) && f.getValue().isObject()) return;
             if ("weights".equals(f.getKey()) && f.getValue().isArray()) return;
             boolean terms = Set.of("tokens","avoid","need","ban").contains(f.getKey()) && f.getValue().isArray();
             if (!FIELDS.contains(f.getKey()) || !(terms || f.getValue().isTextual())) throw invalid("不支持字段或类型 "+f.getKey());
@@ -218,7 +218,8 @@ public class ImportService {
             catch(IllegalStateException e) { throw invalid("用例维护信息结构或类型不正确"); }
         }
         var s = new CaseSpec(str(row,"q"),terms(row,"tokens","[,，\\n]"),
-                terms(row,"avoid","[,，\\n]"),gold,ctx,criteria,profile);
+                terms(row,"avoid","[,，\\n]"),gold,ctx,criteria,profile,row.hasNonNull("aics")
+                        ? PlanCodec.decode(row.get("aics").toString(),CaseSpec.Aics.class) : null);
         var violations = validator.validate(s);
         if (!violations.isEmpty()) throw invalid("字段缺失或超限 "+violations.iterator().next().getPropertyPath());
         if(profile!=null)catalog.validate(profile);

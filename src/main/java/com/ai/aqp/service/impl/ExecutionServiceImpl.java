@@ -32,7 +32,7 @@ public class ExecutionServiceImpl implements ExecutionService {
     @Override
     @Transactional
     public Optional<Task> claim() {
-        return runs.lockNext(planner.target(), planner.judgeVersion()).flatMap(runId -> trials.lockNext(runId).map(trial -> {
+        return runs.lockNext(planner.target(), planner.judgeVersion(),planner.workerKey()).filter(runs::capacity).flatMap(runId -> trials.lockNext(runId).map(trial -> {
             runs.start(runId);
             trials.start(trial.id());
             return new Task(new ExecutionId(runId, trial.id()), trial.item().spec(),runs.branch(runId));
@@ -51,14 +51,15 @@ public class ExecutionServiceImpl implements ExecutionService {
     @Transactional
     public boolean finish(ExecutionId id, TrialResult result, Long elapsedMs) {
         // 只有判分失败可能修改项目保护状态，按项目、批次、试次的顺序加锁，避免和项目级操作反向等待。
-        if ("FAIL".equals(result.verdict())) project.lock();
+        boolean protect="FAIL".equals(result.verdict());
+        if (protect) project.lock();
         String state = runs.lockStatus(id.runId());
         // 回包和失联回收都只允许更新 RUNNING。输掉竞争的一方不能再登记失败或推进批次。
         if (!trials.complete(id.runId(), id.trialId(), result, elapsedMs)) {
             return false;
         }
         // 原始对比实验跳过项目失败处理，实验复现只补事件，其他正式批次还会标记复发并检查保护范围。
-        if ("FAIL".equals(result.verdict())) {
+        if (protect) {
             String scope=runs.failureScope(id.runId());
             if(!"EXPERIMENT".equals(scope))project.failure(id.trialId(),"FORMAL".equals(scope));
         }

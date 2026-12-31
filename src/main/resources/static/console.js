@@ -39,7 +39,10 @@ function drawShell(){
     $('target').textContent='本机 · '+target.agentPort;
     $('side').innerHTML=navigation.map((group,index)=>{
         const [name,path,tabs]=group;
-        const allowed=visibleTabs(tabs),first=allowed[0][0],expanded=group===active;
+        const allowed=visibleTabs(tabs);
+        // 角色无权打开整组时跳过该组，避免一组空菜单阻断整个工作台。
+        if(!allowed.length)return '';
+        const first=allowed[0][0],expanded=group===active;
         // 展开其他分组时留在原页面，用户选中具体功能后才跳转。各分组按当前角色过滤可见页面。
         const branch=allowed.length<2?'':`<button class="branch-toggle" aria-label="展开或收起${name}" aria-controls="nav${index}" aria-expanded="${expanded}">⌄</button>
             <div class="branch-items" id="nav${index}" ${expanded?'':'hidden'}>${allowed.map(([id,label])=>`<button data-act="go" data-id="${id}" ${id===view?'aria-current="page"':''}>${label}${id==='review'&&pendingCount?' · '+pendingCount+' 条待审':''}</button>`).join('')}</div>`;

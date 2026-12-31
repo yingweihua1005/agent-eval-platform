@@ -23,6 +23,15 @@ public class FrozenTargets {
     private final TargetFleet fleet;
 
     /**
+     * 校验端口是否在部署授权范围内，不发网络请求，停用的目标仍允许取消排队任务。
+     * @param port 冻结计划中的端口
+     * @return 当前进程是否获准管理该端口
+     */
+    public boolean authorized(int port) {
+        return fleet.ports().contains(port);
+    }
+
+    /**
      * 解析冻结清单，核对执行与提示词协议版本，并检查四项编排预算字段是否非空。这里不校验预算数值范围。
      *
      * @param raw 目标冻结时保存的配置原文
@@ -31,6 +40,11 @@ public class FrozenTargets {
      */
     public static JsonNode profile(String raw) {
         var m=PlanCodec.decode(raw,JsonNode.class);
+        if (com.ai.aqp.codec.EvaluationWire.PROTOCOL.equals(m.path("protocol").asText())) {
+            if (!m.path("build").asText().matches("[0-9a-f]{64}") || !m.path("capabilities").isArray()
+                    || !m.path("limits").isObject()) throw conflict("客服清单不完整");
+            return m;
+        }
         if(!"execution-profile-v2".equals(m.path("profileProtocol").asText()) ||
                 !"main-prompt-v1".equals(m.path("promptProtocol").asText()) ||
                 !m.hasNonNull("maxTasks") || !m.hasNonNull("taskTimeout") ||

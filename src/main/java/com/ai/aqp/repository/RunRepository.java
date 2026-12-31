@@ -28,6 +28,26 @@ import org.springframework.stereotype.Repository;
 public class RunRepository extends BaseRepository<EvaluationRun> {
 
     private final EvaluationRunMapper mapper;
+    // 工作台按控制库的项目授权读取历史。执行和写入另按冻结目标核对，切换适配器不改变可见批次。
+    /**
+     * 在领取事务中锁同一目标，统一多个工作进程的并发上限。锁释放前试次状态已变为运行中。
+     * @param id 本次候选批次编号，已取得行锁
+     * @return 已注册且有空闲名额，旧协议沿用原队列
+     */
+    public boolean capacity(String id) {
+        var branch=branch(id);
+        // 只有声明并发上限的签名计划需要额外串行核算，计划来源由领取查询核对。
+        if (!RunPlan.signedTrial(branch.environment())) return true;
+        int limit=com.ai.aqp.service.FrozenTargets.profile(branch.environment().agent())
+                .path("limits").path("maxConcurrentTrials").asInt(0);
+        if (limit<1 || db.queryForList("SELECT id FROM aqp_eval_target WHERE port=? AND enabled=1 FOR UPDATE",
+                Long.class,branch.port()).isEmpty()) return false;
+        return db.queryForObject("""
+            SELECT COUNT(*) FROM aqp_trial t JOIN aqp_run r USING(run_id)
+            WHERE t.status='RUNNING' AND r.plan->>'$.agentPort'=? AND
+              r.plan->>'$.environment.policy'='aics-criteria-v1/aics-metrics-v1'
+            """,Integer.class,String.valueOf(branch.port()))<limit;
+    }
     private final JdbcTemplate db;
 
     /**
@@ -104,10 +124,20 @@ public class RunRepository extends BaseRepository<EvaluationRun> {
                     JSON_UNQUOTE(JSON_EXTRACT(plan,'$.build')) AS build,
                     JSON_UNQUOTE(JSON_EXTRACT(plan,'$.request.items[0].spec.question')) AS question,
                     (SELECT COUNT(*) FROM aqp_trial WHERE aqp_trial.run_id=r.run_id) AS total
-                FROM aqp_run r ORDER BY created_at DESC,run_id LIMIT 50
+                FROM aqp_run r
+                ORDER BY created_at DESC,run_id LIMIT 50
                 """, (rs, row) -> new RunSummary(rs.getString("id"), rs.getString("status"),
                 rs.getLong("created"), rs.getString("build"), rs.getString("question"), rs.getInt("total")));
     }
+
+    /** 领取和巡检使用同一条件，只有活跃副本可证明冻结配置仍可执行。 */
+    public static final String WORKER_MATCH="""
+            w.expires_at>NOW(3) AND w.agent_port=r.plan->>'$.agentPort' AND w.build_ref=r.plan->>'$.build'
+            AND w.manifest_digest=SHA2(r.plan->>'$.environment.agent',256)
+            AND ((r.plan->>'$.environment.judge'='' AND w.rule_binding=r.plan->>'$.environment.binding')
+              OR (r.plan->>'$.environment.judge'<>'' AND BINARY w.judge_version=r.plan->>'$.environment.judge'
+                AND w.gold_binding=r.plan->>'$.environment.binding'))
+            """;
 
     /**
      * 锁定当前执行器可领取的批次编号，无候选时为空。
@@ -115,19 +145,25 @@ public class RunRepository extends BaseRepository<EvaluationRun> {
      * <p>默认任务核对构建与端口。已选版本和双版本任务允许不同部署，由执行器在提问前复核。所有任务都要匹配判分版本。</p>
      *
      * @param target 执行器绑定的评测目标
+     * @param workerKey 客服执行器启动编号，普通协议为空
      * @param judgeVersion 执行器支持的判分版本
      * @return 当前执行器可领取的批次编号，无候选时为空
      */
-    public Optional<String> lockNext(RunTarget target, String judgeVersion) {
+    public Optional<String> lockNext(RunTarget target, String judgeVersion,String workerKey) {
         // 排除已有运行中试次的批次，再跳过其他实例持锁的行，同一批次不会并发向目标发起两次请求。
         return db.queryForList("""
                 SELECT run_id FROM aqp_run r WHERE status IN ('QUEUED','RUNNING')
                   AND ((plan->>'$.build'=? AND plan->>'$.agentPort'=?)
                         OR plan->>'$.comparison.id' IS NOT NULL OR plan->>'$.request.versionId' IS NOT NULL)
                   AND plan->>'$.grader' IN (?,?)
+                  AND IF(COALESCE(r.plan->>'$.environment.policy','')='aics-criteria-v1/aics-metrics-v1',
+                      EXISTS (SELECT 1 FROM aqp_eval_worker w WHERE w.worker_key=? AND
+                """+WORKER_MATCH+"""
+                      ) AND EXISTS (SELECT 1 FROM aqp_eval_target t WHERE t.enabled=1 AND t.port=r.plan->>'$.agentPort'),
+                      ? IS NULL)
                   AND NOT EXISTS (SELECT 1 FROM aqp_trial t WHERE t.run_id=r.run_id AND t.status='RUNNING')
                 ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
-                """, String.class, target.build(), String.valueOf(target.agentPort()), target.grader(), judgeVersion)
+                """, String.class, target.build(), String.valueOf(target.agentPort()), target.grader(), judgeVersion,workerKey,workerKey)
                 .stream().findFirst();
     }
 
@@ -190,7 +226,7 @@ public class RunRepository extends BaseRepository<EvaluationRun> {
      * @param id 评测批次编号
      */
     public void start(String id) {
-        db.update("UPDATE aqp_run SET status='RUNNING' WHERE run_id=?", id);
+        db.update("UPDATE aqp_run SET status='RUNNING',eval_block_reason=NULL,eval_blocked_at=NULL WHERE run_id=?", id);
     }
 
     /**

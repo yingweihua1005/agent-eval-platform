@@ -22,6 +22,25 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ModelJudge {
+    /**
+     * 审计与传输共用的用户消息投影。
+     * @param question 原问题
+     * @param answer 获准答复
+     * @param evidence 证据
+     * @param standard 人工金标
+     * @param tools 工具证据
+     * @return 发送给裁判的精确用户消息字节所对应的字符串
+     */
+    public static String projection(String question,String answer,String evidence,GoldStandard standard,String tools) {
+        Map<String,Object> data = new LinkedHashMap<>();
+        data.put("question", question);
+        data.put("answer", answer);
+        data.put("tools", Objects.toString(tools,""));
+        data.put("evidence", evidence);
+        if (standard != null) data.put("standard", standard);
+        return PlanCodec.encode(data);
+    }
+
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
@@ -124,15 +143,10 @@ public class ModelJudge {
      * @return 本次评分或具体异常
      */
     private Review evaluate(String question,String answer,String evidence,GoldStandard standard,String tools,int remaining,JudgePolicies.Policy policy){
-        Map<String,Object> data = new LinkedHashMap<>();
-        data.put("question", question);
-        data.put("answer", answer);
-        data.put("tools", Objects.toString(tools,""));
-        data.put("evidence", evidence);
-        if (standard != null) data.put("standard", standard);
+        String data=projection(question,answer,evidence,standard,tools);
         var payload = Map.of("model", config.model(), "temperature", 0, "stream", false,
                 "messages", List.of(Map.of("role","system","content",policy.prompt()),
-                        Map.of("role","user","content", PlanCodec.encode(data))));
+                        Map.of("role","user","content", data)));
         try {
             var timeout=Duration.ofSeconds(Math.min(policy.timeout(),remaining));
             var req = HttpRequest.newBuilder(URI.create(config.url())).timeout(timeout)

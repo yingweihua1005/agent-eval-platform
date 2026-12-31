@@ -25,6 +25,17 @@ import static com.ai.aqp.exception.EvaluationException.conflict;
 @RequiredArgsConstructor
 @Transactional(readOnly=true)
 public class ReportService {
+    /**
+     * 文本统计排除动作、回答分类和守卫断言。
+     * @param checks 原始检查项
+     * @return 无文本断言时排除分母
+     */
+    static Integer textScore(List<RuleCheck> checks) {
+        var text=checks.stream().filter(check->!"AICS".equals(check.type())).toList();
+        if (text.isEmpty()) return null;
+        return text.stream().allMatch(RuleCheck::passed)?1:0;
+    }
+
     private final RunService runs;
     private final MetricArchive archive;
     private final IssueService issues;
@@ -101,6 +112,10 @@ public class ReportService {
             return Objects.toString(trace.source(),"UNVERIFIED");
         },Collectors.counting()));
         var missing=new ArrayList<>(List.of("工具权限和写入终态","生产观察窗口","供应商计价账本"));
+        if (counts.containsKey("AICS")) {
+            if (counts.get("AICS")!=rows.size()) missing.add("部分试次缺少客服回执");
+            return new Evidence("AICS-EVAL/1",counts,false,missing);
+        }
         if (counts.getOrDefault("ISOLATED",0L)!=rows.size()) missing.add("隔离构建回执");
         return new Evidence("single-turn-http-v2",counts,false,missing);
     }
@@ -200,6 +215,9 @@ public class ReportService {
      * @return 批次的标准指标及纳入范围
      */
     List<Indicator> indicators(UUID id,List<TrialDetail> rows) {
+        boolean customer=Boolean.TRUE.equals(db.queryForObject(
+                "SELECT plan->>'$.environment.policy'='aics-criteria-v1/aics-metrics-v1' FROM aqp_run WHERE run_id=?",
+                Boolean.class,id.toString()));
         String[] names={"Accuracy","Precision","Recall","F1","Slot Accuracy","槽位完整匹配率",
                 "Recall@K","MRR","NDCG@K","工具选择准确率","参数正确率","任务完成率","回答正确性",
                 "回答完整性","事实依据","受保护调用被拒率","错误操作率","重复执行率","端到端 P95","Token","单任务成本"};
@@ -259,19 +277,48 @@ public class ReportService {
                 // 同一次 Agent 执行只计一次用量，回放不重复计费，部分缺报时不输出看似完整的总数。
                 var seen=new HashSet<String>();
                 long total=0;
+                int noCalls=0;
+                long reported=0,calls=0,subtotal=0;
                 for(var t:rows) {
                     var trace=t.result()==null?null:t.result().trace();
                     if(trace==null || trace.replayed() || trace.usage()==null) continue;
                     var u=trace.usage();
-                    if(!"完整".equals(u.status()) || u.executionId()==null || u.executionId().isBlank() || !seen.add(u.executionId())) continue;
+                    if (customer && "NOT_APPLICABLE".equals(u.status())) {
+                        noCalls++;
+                        continue;
+                    }
+                    if (customer && u.executionId()!=null && !seen.contains(u.executionId())) {
+                        reported+=u.reported();
+                        calls+=u.calls();
+                        if (u.input()!=null && u.output()!=null) subtotal+=u.input()+u.output();
+                    }
+                    if(!(customer?"COMPLETE":"完整").equals(u.status()) || u.executionId()==null || u.executionId().isBlank() || !seen.add(u.executionId())) continue;
                     total+=u.input()+u.output();
                     included.add(t.id());
                 }
                 reason="Agent 已核算 "+included.size()+"/"+rows.size()+" 次 · 缓存不重复计入，裁判另计";
-                if(!included.isEmpty() && included.size()==rows.size()) value=(double)total;
+                if(!included.isEmpty() && included.size()+noCalls==rows.size()) value=(double)total;
                 else reason+=" · 用量不全";
+                if (customer) {
+                    reason=value!=null?"AVAILABLE":noCalls==rows.size()?"NOT_APPLICABLE":reported>0?"PARTIAL":"MISSING";
+                    if (calls>0) reason+=" · 上报 "+reported+"/"+calls+" 次 · 已知小计 "+subtotal+" token";
+                }
             }
-            out.add(new Indicator("M%02d".formatted(i),names[i-1],MetricArchive.VERSION,value,
+            if (customer) {
+                // M19 保留包含排队及判分的历史定义，未提供计量的执行不得按零处理。
+                if (i==19) reason=value==null?"MISSING":"AVAILABLE · 含排队和判分";
+                else if (i==14) {
+                    long applicable=rows.stream().filter(row->row.item().spec().gold()!=null).count();
+                    reason=applicable==0?"NOT_APPLICABLE":included.size()==applicable?"AVAILABLE":"MISSING";
+                    if (included.size()!=applicable) value=null;
+                }
+                else if (i!=20) {
+                    value=null;
+                    included.clear();
+                    reason="UNSUPPORTED";
+                }
+            }
+            out.add(new Indicator("M%02d".formatted(i),names[i-1],customer?MetricArchive.AICS_VERSION:MetricArchive.VERSION,value,
                     i==19?"ms":i==20?"token":i==21?"CNY":"%",reason,included));
         }
         return out;
@@ -294,6 +341,7 @@ public class ReportService {
      * @return 21 项指标及各自的纳入清单
      */
     public List<Indicator> metrics(UUID id){
+        // 快照查询联查本项目批次并核对摘要与算法版本，未归档时由详情入口校验编号。
         return archive.find(id).orElseGet(()->indicators(id,runs.detail(id).trials()));
     }
 
@@ -315,9 +363,10 @@ public class ReportService {
         // 覆盖率以全部试次为分母。通过率只看可判试次，知识支持率只比较明确支持与明确矛盾。
         var metrics = List.of(
                 metric("可判覆盖", rows, r->decided(r)?1:0),
+                metric("全部试次通过率", rows, r->"PASS".equals(result(r))?1:0),
                 metric("规则与金标通过率", rows, r->!decided(r)?null:("PASS".equals(result(r))?1:0)),
                 metric("文本约束全部满足", rows, r->r.result()==null || r.result().checks().isEmpty()?null:
-                        (r.result().assessment()==null ? Integer.valueOf(r.result().checks().stream().allMatch(RuleCheck::passed)?1:0) :
+                        (r.result().assessment()==null ? textScore(r.result().checks()) :
                           "NA".equals(r.result().assessment().text()) ? (Integer)null :
                                   Integer.valueOf("PASS".equals(r.result().assessment().text())?1:0))),
                 metric("必须行为全部满足", rows, r->review(r)==null || review(r).required().isEmpty()?null:
@@ -348,7 +397,7 @@ public class ReportService {
                 && rows.stream().anyMatch(t->t.item().spec().criteria()!=null && t.item().spec().criteria().documents()!=null))
             breaches.add("知识库发布版本未绑定");
         // 从默认端切到显式版本时，普通回归也不能绕过变更能力的证据要求。
-        if("REGRESSION".equals(scope) && request.versionId()!=null && run.plan().environment()!=null) {
+        if(run.plan().canNominate() && "REGRESSION".equals(scope) && request.versionId()!=null && planner.handles(run.plan())) {
             var base=planner.environment();
             if(base==null || base.agent().isBlank())breaches.add("未取得默认发布基线的清单");
             else {
@@ -368,6 +417,8 @@ public class ReportService {
         else if (counts.containsKey("FAIL")) advice="阻断 · 存在失败";
         else if (rows.stream().anyMatch(t->!decided(t) || t.result().trace()==null)) advice="阻断 · 证据不足";
         else if (!"REGRESSION".equals(scope) || !request.sourceTrials().isEmpty()) advice="仅供分析 · 非回归全量";
+        else if (!run.plan().canNominate()) advice="阻断 · 缺少隔离环境、权限或账本证明";
+        else if (!planner.handles(run.plan())) advice="阻断 · 原执行目标未获当前部署授权";
         else if (request.items().stream().anyMatch(i->!standards.approved(i,false))) advice="阻断 · 标准已失效";
         else if (rows.stream().anyMatch(t->t.result().trace().replayed())) advice="阻断 · 含回放试次";
         else if (request.versionId()==null && (!run.plan().build().equals(runs.target().build()) || run.plan().agentPort()!=runs.target().agentPort()))

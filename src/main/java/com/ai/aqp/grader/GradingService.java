@@ -15,6 +15,30 @@ public class GradingService {
     private final ModelJudge judge;
     private final AskSseClient agent;
 
+    /**
+     * 行为裁判只接收获准的最小问答与行为标准，不提供工具、知识或诊断内容。
+     * @param task 原始判据
+     * @param local 已通过本地硬规则的结果
+     * @param seconds 剩余可用秒数
+     * @return 保留本地检查和独立模型复核的结果
+     */
+    public TrialResult behavior(Task task,TrialResult local,int seconds) {
+        var spec=task.spec();
+        var review=judge.judge(spec.question(),local.answer(),"",spec.gold(),"",seconds);
+        return new TrialResult(review.verdict(),review.rationale(),local.answer(),local.trace(),local.checks(),review);
+    }
+
+    /**
+     * 使用核签后的真实客服事实，不执行旧协议的业务补查。
+     * @param task 待评任务
+     * @param reply 原始答复
+     * @param facts 已核验的签名事实
+     * @return 客服断言结果
+     */
+    public TrialResult aics(Task task,AgentReply reply,com.fasterxml.jackson.databind.JsonNode facts) {
+        return AicsGrader.combine(task.spec(), facts, grader.grade(task.spec(),reply.answer(),reply.trace()));
+    }
+
     /** 线上样本只评现有答复，不能虚构金标或以反馈分数代替裁判。
      * @param sample 已授权脱敏的实际样本
      * @return 与离线语义评分一致的维度及版本

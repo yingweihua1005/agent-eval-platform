@@ -34,6 +34,16 @@ public class RunController {
     private final RunService service;
 
     /**
+     * 返回受控原因和恢复时间，不暴露端点凭据。
+     * @param id 批次编号
+     * @return 批次等待原因与交付情况
+     */
+    @GetMapping("/runs/{id}/queue")
+    public java.util.Map<String,Object> queue(@PathVariable UUID id) {
+        return service.queue(id);
+    }
+
+    /**
      * 查询默认评测目标与判分版本。
      *
      * <p>读取当前靶场与规则版本。</p>

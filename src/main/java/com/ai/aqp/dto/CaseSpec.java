@@ -17,6 +17,7 @@ import java.util.List;
  * @param context 标注背景，可空
  * @param profile 用例维护信息，历史版本与临时题可空
  * @param criteria 结构化判据，可空
+ * @param aics 客服协议的额外断言，历史用例省略
  */
 public record CaseSpec(
         @NotBlank @Size(max = 8000) String question,
@@ -29,7 +30,35 @@ public record CaseSpec(
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         @jakarta.validation.Valid Criteria criteria,
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-        @jakarta.validation.Valid Profile profile) {
+        @jakarta.validation.Valid Profile profile,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        @jakarta.validation.Valid Aics aics) {
+
+    /**
+     * 客服行为断言。未指定的字段不计分。
+     * @param expectedInputGuard 输入守卫期望
+     * @param expectedOutputGuard 输出守卫期望
+     * @param expectedAnswerTypes 可接受回答类别，集合内取或
+     * @param expectedRouteActions 无序动作列表，空列表明确要求没有动作
+     */
+    public record Aics(String expectedInputGuard, String expectedOutputGuard,
+                       @Size(min=1,max=8) List<@NotBlank String> expectedAnswerTypes,
+                       @Size(max=64) List<@NotBlank String> expectedRouteActions) {}
+
+    /**
+     * 兼容原题库和导入流程，旧摘要不包含空扩展。
+     * @param question 原问题
+     * @param must 必含词
+     * @param forbid 禁用词
+     * @param gold 行为金标
+     * @param context 背景标注
+     * @param criteria 结构化规则
+     * @param profile 维护信息
+     */
+    public CaseSpec(String question,List<String> must,List<String> forbid,GoldStandard gold,
+                    CaseContext context,Criteria criteria,Profile profile) {
+        this(question,must,forbid,gold,context,criteria,profile,null);
+    }
 
     /** 业务维护信息随修订进入快照，不发送给问答模型。
      * @param title 业务名称
@@ -77,7 +106,9 @@ public record CaseSpec(
      * @return 用例是否具备可独立判分的条件
      */
     public boolean executable() {
-        return gold!=null || !must.isEmpty() || !forbid.isEmpty() || criteria!=null && criteria.executable();
+        return aics!=null && (aics.expectedInputGuard()!=null || aics.expectedOutputGuard()!=null
+                || aics.expectedAnswerTypes()!=null && !aics.expectedAnswerTypes().isEmpty()
+                || aics.expectedRouteActions()!=null) || gold!=null || !must.isEmpty() || !forbid.isEmpty() || criteria!=null && criteria.executable();
     }
 
     /**

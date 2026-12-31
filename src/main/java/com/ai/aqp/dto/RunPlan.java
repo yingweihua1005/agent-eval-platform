@@ -15,6 +15,31 @@ public record RunPlan(String build, int agentPort, String grader, RunRequest req
         Environment environment,
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         Arm comparison) {
+    /** @return 是否为客服专用批次 */
+    public boolean customerEvaluation() {
+        return signedTrial(environment);
+    }
+
+    /**
+     * 识别需要逐试次核签和核账的历史计划，按冻结版本解码，不使用当前服务启动参数。
+     * @param frozen 原批次的环境，早期计划可为空
+     * @return 是否使用客服签名回执
+     */
+    public static boolean signedTrial(Environment frozen) {
+        return frozen!=null && "aics-criteria-v1/aics-metrics-v1".equals(frozen.policy());
+    }
+
+    /**
+     * 核对全量候选所需的隔离环境、权限及账本声明。实际发布复核还要逐条匹配执行回执。
+     * @return 非对比批次且冻结清单提供所需证明，缺少清单的历史批次只能查看
+     */
+    public boolean canNominate() {
+        if (comparison!=null || environment==null || environment.agent()==null || environment.agent().isBlank()) return false;
+        var manifest=com.ai.aqp.codec.PlanCodec.decode(environment.agent(),com.fasterxml.jackson.databind.JsonNode.class);
+        return manifest!=null && manifest.hasNonNull("environment")
+                && manifest.hasNonNull("permissions") && manifest.hasNonNull("ledger");
+    }
+
     /**
      * 批次在双版本实验中的归属。
      *
@@ -62,9 +87,25 @@ public record RunPlan(String build, int agentPort, String grader, RunRequest req
      * @param agent Agent 签名覆盖的配置
      * @param binding 身份和裁判地址的绑定信息
      * @param policy 策略信息
+     * @param keyId 客服清单签名代次
+     * @param proof 原始清单签名
      * @param judge 裁判配置
      */
-    public record Environment(String agent,String binding,String policy,String judge) {}
+    public record Environment(String agent,String binding,String policy,String judge,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String keyId,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String proof) {
+        /** 兼容历史计划，不补签。
+         * @param agent 原始清单
+         * @param binding 绑定
+         * @param policy 策略
+         * @param judge 裁判
+         */
+        public Environment(String agent,String binding,String policy,String judge) {
+            this(agent,binding,policy,judge,null,null);
+        }
+    }
 
     /**
      * 判断本次执行能否作为计划内的可信证据。沿用问答客户端的验签结论，要求构建一致且回执中的快照与冻结的非空原文完全相同。
