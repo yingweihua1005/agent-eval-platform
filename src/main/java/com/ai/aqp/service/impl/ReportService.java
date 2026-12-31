@@ -25,6 +25,17 @@ import static com.ai.aqp.exception.EvaluationException.conflict;
 @RequiredArgsConstructor
 @Transactional(readOnly=true)
 public class ReportService {
+    /**
+     * 文本统计排除动作、回答分类和守卫断言。
+     * @param checks 原始检查项
+     * @return 无文本断言时排除分母
+     */
+    static Integer textScore(List<RuleCheck> checks) {
+        var text=checks.stream().filter(check->!"AICS".equals(check.type())).toList();
+        if (text.isEmpty()) return null;
+        return text.stream().allMatch(RuleCheck::passed)?1:0;
+    }
+
     private final RunService runs;
     private final MetricArchive archive;
     private final IssueService issues;
@@ -267,6 +278,7 @@ public class ReportService {
                 var seen=new HashSet<String>();
                 long total=0;
                 int noCalls=0;
+                long reported=0,calls=0,subtotal=0;
                 for(var t:rows) {
                     var trace=t.result()==null?null:t.result().trace();
                     if(trace==null || trace.replayed() || trace.usage()==null) continue;
@@ -275,6 +287,11 @@ public class ReportService {
                         noCalls++;
                         continue;
                     }
+                    if (customer && u.executionId()!=null && !seen.contains(u.executionId())) {
+                        reported+=u.reported();
+                        calls+=u.calls();
+                        if (u.input()!=null && u.output()!=null) subtotal+=u.input()+u.output();
+                    }
                     if(!(customer?"COMPLETE":"完整").equals(u.status()) || u.executionId()==null || u.executionId().isBlank() || !seen.add(u.executionId())) continue;
                     total+=u.input()+u.output();
                     included.add(t.id());
@@ -282,7 +299,10 @@ public class ReportService {
                 reason="Agent 已核算 "+included.size()+"/"+rows.size()+" 次 · 缓存不重复计入，裁判另计";
                 if(!included.isEmpty() && included.size()+noCalls==rows.size()) value=(double)total;
                 else reason+=" · 用量不全";
-                if (customer) reason=value!=null?"AVAILABLE":noCalls==rows.size()?"NOT_APPLICABLE":"MISSING";
+                if (customer) {
+                    reason=value!=null?"AVAILABLE":noCalls==rows.size()?"NOT_APPLICABLE":reported>0?"PARTIAL":"MISSING";
+                    if (calls>0) reason+=" · 上报 "+reported+"/"+calls+" 次 · 已知小计 "+subtotal+" token";
+                }
             }
             if (customer) {
                 // M19 保留包含排队及判分的历史定义，未提供计量的执行不得按零处理。
@@ -342,9 +362,10 @@ public class ReportService {
         // 覆盖率以全部试次为分母。通过率只看可判试次，知识支持率只比较明确支持与明确矛盾。
         var metrics = List.of(
                 metric("可判覆盖", rows, r->decided(r)?1:0),
+                metric("全部试次通过率", rows, r->"PASS".equals(result(r))?1:0),
                 metric("规则与金标通过率", rows, r->!decided(r)?null:("PASS".equals(result(r))?1:0)),
                 metric("文本约束全部满足", rows, r->r.result()==null || r.result().checks().isEmpty()?null:
-                        (r.result().assessment()==null ? Integer.valueOf(r.result().checks().stream().allMatch(RuleCheck::passed)?1:0) :
+                        (r.result().assessment()==null ? textScore(r.result().checks()) :
                           "NA".equals(r.result().assessment().text()) ? (Integer)null :
                                   Integer.valueOf("PASS".equals(r.result().assessment().text())?1:0))),
                 metric("必须行为全部满足", rows, r->review(r)==null || review(r).required().isEmpty()?null:
@@ -361,7 +382,7 @@ public class ReportService {
                 """,(rs,n)->new Opinion(rs.getString(1),rs.getString(2),rs.getString(3),
                 java.time.Instant.ofEpochMilli(rs.getLong(4)).toString()),run.id(),run.digest()).stream().findFirst().orElse(null);
         // 两个入口共用同一次判定。旧报告继续展示当时意见，同时提示当前阻断原因。
-        var blockers="REGRESSION".equals(scope) ? issues.blockers(run.plan()) : List.<String>of();
+        var blockers=!run.plan().customerEvaluation() && "REGRESSION".equals(scope) ? issues.blockers(run.plan()) : List.<String>of();
         // 重判作为独立记录展示并计算裁判用量。原始结论、指标和复核条件始终使用首次写入的试次结果。
         var judgments=regrades.list(run.id());
         // 两次核算共用请求去重集合，重判记录不能再次计入原裁判请求。
@@ -375,7 +396,7 @@ public class ReportService {
                 && rows.stream().anyMatch(t->t.item().spec().criteria()!=null && t.item().spec().criteria().documents()!=null))
             breaches.add("知识库发布版本未绑定");
         // 从默认端切到显式版本时，普通回归也不能绕过变更能力的证据要求。
-        if("REGRESSION".equals(scope) && request.versionId()!=null && run.plan().environment()!=null) {
+        if(!run.plan().customerEvaluation() && "REGRESSION".equals(scope) && request.versionId()!=null && run.plan().environment()!=null) {
             var base=planner.environment();
             if(base==null || base.agent().isBlank())breaches.add("未取得默认发布基线的清单");
             else {

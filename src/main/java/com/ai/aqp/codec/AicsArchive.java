@@ -17,6 +17,8 @@ import static com.ai.aqp.exception.EvaluationException.conflict;
 public class AicsArchive {
     private final SecretKeySpec key;
     private final String project;
+    private final String keyId;
+    private final java.util.Map<String,SecretKeySpec> readable;
     private final SecureRandom random=new SecureRandom();
 
     /**
@@ -24,9 +26,11 @@ public class AicsArchive {
      * @param env 当前部署的独立密钥和项目授权
      */
     public AicsArchive(Environment env) {
+        keyId=env.getProperty("AQP_AICS_STORAGE_KEY_ID","initial");
         project=env.getProperty("AQP_AICS_PROJECT_KEY","");
         if (!EvaluationWire.PROTOCOL.equals(env.getProperty("AQP_AGENT_PROTOCOL"))) {
             key=null;
+            readable=java.util.Map.of();
             return;
         }
         String text=env.getProperty("AQP_AICS_STORAGE_KEY","");
@@ -35,27 +39,50 @@ public class AicsArchive {
                 || java.util.Arrays.equals(raw,Base64.getDecoder().decode(env.getProperty("AQP_AICS_SIGNING_KEY",""))))
             throw new IllegalArgumentException("必须配置独立的客服原件存储密钥和项目");
         key=new SecretKeySpec(raw,"AES");
+        var keys=new java.util.HashMap<String,SecretKeySpec>();
+        keys.put(keyId,key);
+        var priorId=env.getProperty("AQP_AICS_PREVIOUS_STORAGE_KEY_ID","");
+        var prior=env.getProperty("AQP_AICS_PREVIOUS_STORAGE_KEY","");
+        if (!keyId.matches("[a-zA-Z0-9._-]{1,64}") || priorId.isBlank()!=prior.isBlank()
+                || priorId.equals(keyId)) throw new IllegalArgumentException("存储密钥代次错误");
+        if (!prior.isBlank()) {
+            byte[] bytes=Base64.getDecoder().decode(prior);
+            if (bytes.length!=32 || java.util.Arrays.equals(bytes,raw)
+                    || !priorId.matches("[a-zA-Z0-9._-]{1,64}") || prior.equals(env.getProperty("AQP_AICS_CHANNEL")))
+                throw new IllegalArgumentException("历史存储密钥无效");
+            keys.put(priorId,new SecretKeySpec(bytes,"AES"));
+        }
+        for (String signing:new String[]{"AQP_AICS_SIGNING_KEY","AQP_AICS_PREVIOUS_SIGNING_KEY"}) {
+            byte[] material=Base64.getDecoder().decode(env.getProperty(signing,""));
+            if (keys.values().stream().anyMatch(k->java.util.Arrays.equals(k.getEncoded(),material)))
+                throw new IllegalArgumentException("签名和存储密钥不得复用");
+        }
+        for (String revoked:env.getProperty("AQP_AICS_REVOKED_STORAGE_IDS","").split(",")) keys.remove(revoked.strip());
+        if (!keys.containsKey(keyId)) throw new IllegalArgumentException("当前存储密钥已撤销");
+        readable=java.util.Map.copyOf(keys);
     }
 
     /**
      * 持久化的 JSON 信封。原答与签名材料都包含在认证密文中。
      * @param nonce 本次写入独立生成的随机数
+     * @param id 存储密钥代次，无代次旧件仅匹配 initial
      * @param ciphertext 包含认证标签的密文
      */
-    public record Envelope(String nonce,String ciphertext) {}
+    public record Envelope(String id,String nonce,String ciphertext) {}
 
     /**
      * 绑定项目、协议和试次，防止跨试次复用密文。
+     * @param selected 按代次选取的密钥
      * @param mode 加密或解密
      * @param trial 原始试次编号
      * @param nonce 当前密文随机数
      * @return 已初始化的密码实例
      * @throws GeneralSecurityException 密钥或参数无效
      */
-    private Cipher cipher(int mode,String trial,byte[] nonce) throws GeneralSecurityException {
-        if (key==null || nonce.length!=12) throw new GeneralSecurityException();
+    private Cipher cipher(SecretKeySpec selected,int mode,String trial,byte[] nonce) throws GeneralSecurityException {
+        if (selected==null || nonce.length!=12) throw new GeneralSecurityException();
         var cipher=Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(mode,key,new GCMParameterSpec(128,nonce));
+        cipher.init(mode,selected,new GCMParameterSpec(128,nonce));
         cipher.updateAAD((EvaluationWire.PROTOCOL+"/"+project+"/"+trial).getBytes(StandardCharsets.UTF_8));
         return cipher;
     }
@@ -70,9 +97,9 @@ public class AicsArchive {
         try {
             byte[] nonce=new byte[12];
             random.nextBytes(nonce);
-            byte[] data=cipher(Cipher.ENCRYPT_MODE,trial,nonce)
+            byte[] data=cipher(key,Cipher.ENCRYPT_MODE,trial,nonce)
                     .doFinal(PlanCodec.encode(reply).getBytes(StandardCharsets.UTF_8));
-            return PlanCodec.encode(new Envelope(Base64.getEncoder().encodeToString(nonce),
+            return PlanCodec.encode(new Envelope(keyId,Base64.getEncoder().encodeToString(nonce),
                     Base64.getEncoder().encodeToString(data)));
         } catch (GeneralSecurityException failure) {
             throw conflict("客服原件加密失败");
@@ -89,7 +116,8 @@ public class AicsArchive {
         try {
             var envelope=PlanCodec.decode(raw,Envelope.class);
             var decoder=Base64.getDecoder();
-            byte[] data=cipher(Cipher.DECRYPT_MODE,trial,decoder.decode(envelope.nonce()))
+            String id=envelope.id()==null?"initial":envelope.id();
+            byte[] data=cipher(readable.get(id),Cipher.DECRYPT_MODE,trial,decoder.decode(envelope.nonce()))
                     .doFinal(decoder.decode(envelope.ciphertext()));
             return PlanCodec.decode(new String(data,StandardCharsets.UTF_8),AgentReply.class);
         } catch (GeneralSecurityException | RuntimeException failure) {

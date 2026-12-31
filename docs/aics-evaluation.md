@@ -2,6 +2,18 @@
 
 本分支通过 AICS-EVAL/1 对接 ai-cs-platform 的评测分支。默认协议仍为 agent-learning。单个工作台进程绑定一个项目和一个真实回环目标。该分支尚未完成真实双端验收。
 
+## 本轮实施状态
+
+客服侧 V18 追加终态登记，评测侧 V20 新增独立执行绑定、健康实例表和重判裁判绑定。均为待应用迁移。先核实评测库 V18 调度变更的合入顺序，再按 V19、V20 升级。不得把客服侧的 V18 用于评测库。
+
+工作台通过 GET /aqp/v1/runs/{id}/queue 展示阻塞原因和已观测的终帧收发数。PAUSED 需启用原目标，DAILY_BUDGET 等待数据库次日或调整额度。WAITING_TARGET 和 VERSION_DRIFT 需恢复匹配的端口、构建、清单与裁判绑定。相同原因连续 1800 秒后由巡检取消尚未领取的题。终帧计数不包含从未观察 SSE 的题目。
+
+签名与存储使用独立密钥。正常轮换允许配置一代历史只读密钥，禁止复用代号。签发前先排空旧代次待封存记录，再同步切换客服签名代次与评测验签配置。无法核实历史清单、授权主体、执行引用或原件时拒绝重判。旧版试次不补造绑定。
+
+- 历史签名使用 AQP_AICS_PREVIOUS_KEY_ID 和 AQP_AICS_PREVIOUS_SIGNING_KEY。AQP_AICS_REVOKED_KEY_IDS 为逗号分隔的禁用代号。
+- 存储使用 AQP_AICS_STORAGE_KEY_ID，未指定或无代号旧件归 initial。历史代次使用 AQP_AICS_PREVIOUS_STORAGE_KEY_ID 和 AQP_AICS_PREVIOUS_STORAGE_KEY。AQP_AICS_REVOKED_STORAGE_IDS 为逗号分隔的禁用代号。
+- 配置通过受控环境变量注入并重启生效。原件保留时间按首次执行的绝对截止计算。重判不创建第二份密文。要单独核实主库、备份、导出和客服会话内容的清理覆盖。
+
 ## 部署与回退
 
 第二轮整改按配套客服仓 docs/superpowers/plans/2026-12-31-r5-evaluation-remediation.md 实施。新增绑定迁移 V20 需排在调度 V18 和执行日志 V19 之后。

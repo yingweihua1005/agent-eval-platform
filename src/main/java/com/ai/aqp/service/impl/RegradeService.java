@@ -20,6 +20,8 @@ public class RegradeService {
     private final com.ai.aqp.runner.ExecutionJournal journal;
     private final TrialExecutor worker;
     private final JdbcTemplate db;
+    private final com.ai.aqp.service.RunPlanner planner;
+    private final com.ai.aqp.repository.RunRepository runs;
 
     /**
      * 查询批次内追加的重判记录。
@@ -49,6 +51,12 @@ public class RegradeService {
      */
     public void append(UUID trial,UUID key,String actor) {
         // 唯一键和原试次锁先提交，网络调用在事务结束后进行。崩溃时由执行器接管。
+        var run=db.queryForList("SELECT run_id FROM aqp_trial WHERE trial_id=?",String.class,trial.toString());
+        if (run.isEmpty()) throw com.ai.aqp.exception.EvaluationException.missing();
+        var branch=runs.branch(run.getFirst());
+        boolean customer=branch.environment()!=null && "aics-criteria-v1/aics-metrics-v1".equals(branch.environment().policy());
+        if (customer!=planner.aics() || customer && (!planner.targetEnabled() || !planner.customer().authorized(branch.environment())))
+            throw com.ai.aqp.exception.EvaluationException.conflict("当前授权不允许读取此原件");
         journal.regrade(trial,key,actor).ifPresent(worker::execute);
     }
 }

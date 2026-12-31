@@ -15,6 +15,16 @@ public record RunPlan(String build, int agentPort, String grader, RunRequest req
         Environment environment,
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         Arm comparison) {
+    /** @return 是否为客服专用批次 */
+    public boolean customerEvaluation() {
+        return environment!=null && "aics-criteria-v1/aics-metrics-v1".equals(environment.policy());
+    }
+
+    /** @return 是否允许参与项目回归提名 */
+    public boolean canNominate() {
+        return !customerEvaluation() && comparison==null;
+    }
+
     /**
      * 批次在双版本实验中的归属。
      *
@@ -62,9 +72,25 @@ public record RunPlan(String build, int agentPort, String grader, RunRequest req
      * @param agent Agent 签名覆盖的配置
      * @param binding 身份和裁判地址的绑定信息
      * @param policy 策略信息
+     * @param keyId 客服清单签名代次
+     * @param proof 原始清单签名
      * @param judge 裁判配置
      */
-    public record Environment(String agent,String binding,String policy,String judge) {}
+    public record Environment(String agent,String binding,String policy,String judge,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String keyId,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String proof) {
+        /** 兼容历史计划，不补签。
+         * @param agent 原始清单
+         * @param binding 绑定
+         * @param policy 策略
+         * @param judge 裁判
+         */
+        public Environment(String agent,String binding,String policy,String judge) {
+            this(agent,binding,policy,judge,null,null);
+        }
+    }
 
     /**
      * 判断本次执行能否作为计划内的可信证据。沿用问答客户端的验签结论，要求构建一致且回执中的快照与冻结的非空原文完全相同。

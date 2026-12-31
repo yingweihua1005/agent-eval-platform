@@ -33,6 +33,13 @@ import org.springframework.stereotype.Component;
 public class RunPlanner {
 
     private final AqpProperties properties;
+    /** 仅作本实例的启动标识，健康状态由控制库维护。 */
+    private final String instance=UUID.randomUUID().toString();
+
+    /** @return 本实例的客服执行器标识，普通项目无标识 */
+    public String workerKey() {
+        return aics()?instance:null;
+    }
     private final com.ai.aqp.config.JudgeProperties judge;
     private final com.ai.aqp.grader.JudgePolicies policies;
 
@@ -59,9 +66,19 @@ public class RunPlanner {
      * @return 包含裁判配置的执行环境快照
      */
     public RunPlan.Environment environment(String manifest) {
+        return environment(manifest,true);
+    }
+
+    /**
+     * 纯规则客服计划不绑定未使用的裁判。旧协议编码保持不变。
+     * @param manifest 已认证原文
+     * @param gold 是否有行为金标
+     * @return 冻结的依赖
+     */
+    public RunPlan.Environment environment(String manifest,boolean gold) {
         if (aics()) {
-            return new RunPlan.Environment(manifest, agent.binding(judge.url()),
-                    "aics-criteria-v1/aics-metrics-v1", judgeVersion());
+            return new RunPlan.Environment(manifest, agent.binding(gold?judge.url():""),
+                    "aics-criteria-v1/aics-metrics-v1",gold?judgeVersion():"");
         }
         return new RunPlan.Environment(manifest,agent.binding(judge.url()),
                 "criteria-v4/metrics-"+com.ai.aqp.service.impl.MetricArchive.VERSION,judgeVersion());
@@ -91,6 +108,11 @@ public class RunPlanner {
      * @return 计划是否仍符合当前部署与授权条件
      */
     public boolean current(RunPlan plan) {
+        if (plan.customerEvaluation()) {
+            return aics() && plan.agentPort()==target().agentPort() && plan.build().equals(target().build())
+                    && (plan.request().versionId()==null || frozenTargets.accessible(plan))
+                    && matches(plan.environment(),agent.manifest());
+        }
         // 默认任务对比当前端口、构建和环境。显式选版的任务另查目标授权，并复核控制端身份与判分配置。
         if(plan.request().versionId()==null)
             return plan.agentPort()==target().agentPort() && plan.build().equals(target().build())
@@ -107,6 +129,29 @@ public class RunPlanner {
      * @return 已核验的冻结版本
      */
     public com.ai.aqp.dto.Duel.Version verified(UUID id) { return frozenTargets.checked(id); }
+
+    /** @param expected 冻结依赖
+     * @param manifest 当前已核签原文
+     * @return 身份与实际使用的裁判版本均符合预期
+     */
+    public boolean matches(RunPlan.Environment expected,String manifest) {
+        if (expected==null || !aics() || !customer().trusted(expected)) return false;
+        var live=environment(manifest,!expected.judge().isEmpty());
+        return live.agent().equals(expected.agent()) && live.binding().equals(expected.binding())
+                && live.policy().equals(expected.policy()) && live.judge().equals(expected.judge());
+    }
+
+    /** @return 当前是否允许派发至客服目标 */
+    public boolean targetEnabled() {
+        return aics() && agent.timeoutSeconds()>0;
+    }
+
+    /** @return 当前重判的裁判策略、地址与主体摘要 */
+    public String judgeBinding() {
+        String version=judgeVersion();
+        if (version.isBlank()) throw conflict("客服裁判未获授权");
+        return com.ai.aqp.codec.EvaluationWire.digest(version+"/"+agent.binding(judge.url()));
+    }
 
     /** @return 部署是否绑定单一客服目标 */
     public boolean aics() {
@@ -133,7 +178,8 @@ public class RunPlanner {
      * @return 调度和预检使用的默认目标
      */
     public RunTarget target() {
-        return new RunTarget(properties.build(), properties.agentPort(), AnswerTextGrader.VERSION);
+        return new RunTarget(properties.build(), properties.agentPort(), AnswerTextGrader.VERSION,
+                aics()?com.ai.aqp.codec.EvaluationWire.PROTOCOL:null);
     }
 
     /**
@@ -149,7 +195,8 @@ public class RunPlanner {
         if(input.versionId()==null)return preview(input,loadParent,null,null,null);
         var v=verified(input.versionId());
         var build=FrozenTargets.profile(v.manifest()).path("build").asText();
-        return preview(input,loadParent,new RunTarget(build,v.port(),target().grader()),environment(v.manifest()),null);
+        return preview(input,loadParent,new RunTarget(build,v.port(),target().grader()),
+                environment(v.manifest(),input.items().stream().anyMatch(i->i.spec().gold()!=null)),null);
     }
 
     /**
@@ -210,7 +257,17 @@ public class RunPlanner {
         boolean gold = input.items().stream().anyMatch(i -> i.spec().gold() != null);
         if (gold && judgeVersion().isBlank()) throw invalid("金标回归需先配置裁判模型，仍可运行文本测试");
         // 任一题含金标时，整个计划绑定裁判协议和模型，实际调用裁判仍由每道题的金标决定。
-        var plan = new RunPlan(target.build(), target.agentPort(), gold ? judgeVersion() : target.grader(), input,branch==null?environment():frozen,arm);
+        var active=branch!=null?frozen:aics()?environment(agent.manifest(),gold):environment();
+        if (aics()) {
+            active=customer().freeze(active);
+            var limits=FrozenTargets.profile(active.agent()).path("limits");
+            int length=limits.path("maxQuestionChars").asInt(0);
+            int bytes=limits.path("maxEvidenceBytes").asInt(0);
+            if (length<1 || bytes<1 || bytes>131072 || limits.path("maxConcurrentTrials").asInt(0)<1
+                    || input.items().stream().anyMatch(i->i.spec().question().length()>length))
+                throw invalid("客服清单容量缺失或题目、证据超过两端限制");
+        }
+        var plan = new RunPlan(target.build(), target.agentPort(), gold ? judgeVersion() : target.grader(), input,active,arm);
         if(agent!=null && (plan.environment()==null || plan.environment().agent().isBlank()))
             throw conflict("目标未提供有效签名，请先检查连接");
         if (aics() && input.parentId()!=null

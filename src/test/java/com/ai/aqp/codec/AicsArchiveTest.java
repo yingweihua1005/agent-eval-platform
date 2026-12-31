@@ -26,6 +26,17 @@ class AicsArchiveTest {
         assertFalse(envelope.contains(result.answer()));
         assertNotEquals(envelope,storage.seal("one",result));
         assertEquals(result,storage.open("one",envelope));
+        String previous=env.getRequiredProperty("AQP_AICS_STORAGE_KEY");
+        env.getPropertySources().addFirst(new MapPropertySource("rotation",Map.of(
+                "AQP_AICS_STORAGE_KEY",Base64.getEncoder().encodeToString(random.generateSeed(32)),
+                "AQP_AICS_STORAGE_KEY_ID","second","AQP_AICS_PREVIOUS_STORAGE_KEY_ID","initial",
+                "AQP_AICS_PREVIOUS_STORAGE_KEY",previous)));
+        var rotated=new AicsArchive(env);
+        assertEquals(result,rotated.open("one",envelope));
+        assertThrows(EvaluationException.class,()->storage.open("one",rotated.seal("one",result)));
+        env.getPropertySources().addFirst(new MapPropertySource("revoke",Map.of("AQP_AICS_REVOKED_STORAGE_IDS","initial")));
+        var revoked=new AicsArchive(env);
+        assertThrows(EvaluationException.class,()->revoked.open("one",envelope));
         assertThrows(EvaluationException.class,()->storage.open("two",envelope));
         assertThrows(EvaluationException.class,()->storage.open("one",PlanCodec.encode(result)));
     }

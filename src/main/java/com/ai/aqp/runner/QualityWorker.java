@@ -138,6 +138,7 @@ public class QualityWorker {
      */
     @Scheduled(fixedDelay = 500)
     public void review() {
+        if (primary.isAics()) return;
         if (settings.ready()) journal.online().ifPresent(entry -> {
             var s=entry.getKey();
             journal.onlineResult(entry.getValue(),s.turnId(),judge.online(s));

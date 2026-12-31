@@ -1,0 +1,32 @@
+package com.ai.aqp.repository;
+
+import com.ai.aqp.dto.RunPlan;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 持久化引用中的数字必须保持原始字符串。 */
+class AicsBindingRepositoryTest {
+    /** 同一试次的另一个轮次不能成为原答。 */
+    @Test
+    void immutableReference() {
+        var ref=new ObjectMapper().createObjectNode();
+        for (String name:new String[]{"runId","trialId","turnId","sessionId","executionId","manifestDigest"})
+            ref.put(name,"1");
+        assertTrue(AicsBindingRepository.matches(ref,ref.deepCopy()));
+        assertFalse(AicsBindingRepository.matches(ref,ref.deepCopy().put("turnId","2")));
+        assertFalse(AicsBindingRepository.matches(ref,ref.deepCopy().put("sessionId",1)));
+        ref.remove("executionId");
+        assertFalse(AicsBindingRepository.matches(ref,ref.deepCopy()));
+    }
+
+    /** 客服全量回归也不能提名旧门禁。 */
+    @Test
+    void customerRunIsIsolated() {
+        var env=new RunPlan.Environment("{}", "binding","aics-criteria-v1/aics-metrics-v1","");
+        var plan=new RunPlan("build",7070,"rules",null,env);
+        assertTrue(plan.customerEvaluation());
+        assertFalse(plan.canNominate());
+        assertTrue(new RunPlan("build",7070,"rules",null).canNominate());
+    }
+}

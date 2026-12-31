@@ -35,6 +35,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunServiceImpl implements RunService {
 
     private final RunPlanner planner;
+
+    /**
+     * 展示阻塞原因、连续等待上限和交付观测。
+     * @param id 批次编号
+     * @return 控制库实时状态
+     */
+    @Override
+    public java.util.Map<String,Object> queue(UUID id) {
+        var rows=db.queryForList("""
+            SELECT eval_block_reason AS reason,
+                   CASE WHEN eval_block_reason='DAILY_BUDGET' THEN TIMESTAMPDIFF(SECOND,NOW(),CURRENT_DATE+INTERVAL 1 DAY)
+                        WHEN eval_block_reason IN ('VERSION_DRIFT','WAITING_TARGET')
+                        THEN GREATEST(0,1800-TIMESTAMPDIFF(SECOND,eval_blocked_at,NOW(3))) END AS remaining,
+                   (SELECT COUNT(*) FROM aqp_agent_binding b WHERE b.run_id=r.run_id AND delivery_state='MISSING') AS missing,
+                   (SELECT COUNT(*) FROM aqp_agent_binding b WHERE b.run_id=r.run_id AND delivery_state='RECEIVED') AS delivered
+            FROM aqp_run r WHERE run_id=? AND plan->>'$.environment.policy'='aics-criteria-v1/aics-metrics-v1'
+            """,id.toString());
+        return rows.isEmpty()?java.util.Map.of():rows.getFirst();
+    }
     private final com.ai.aqp.codec.AicsArchive archive;
     private final org.springframework.jdbc.core.JdbcTemplate db;
 
@@ -171,7 +190,7 @@ public class RunServiceImpl implements RunService {
         lineage.bind(id,submission.request());
         var request=submission.request();
         // 失败子集复测不能替代全量回归，即使部分题目刚好覆盖当前保护范围。
-        if ("REGRESSION".equals(standards.kind(request.snapshotId())) && request.sourceTrials().isEmpty())
+        if (preview.plan().canNominate() && "REGRESSION".equals(standards.kind(request.snapshotId())) && request.sourceTrials().isEmpty())
             project.nominate(id,request.items());
         UUID parent = submission.request().parentId();
         if (parent != null) quality.inheritVerification(parent.toString(),id);
@@ -232,7 +251,7 @@ public class RunServiceImpl implements RunService {
         String run=rows.getFirst().get("run_id").toString();
         var branch=runs.branch(run);
         var client=planner.customer();
-        if (!client.manifest().equals(branch.environment().agent())) return detail;
+        if (!client.authorized(branch.environment())) return detail;
         var reply=archive.open(id.toString(),rows.getFirst().get("reply").toString());
         client.facts(new com.ai.aqp.service.ExecutionService.Task(
                 new com.ai.aqp.service.ExecutionService.ExecutionId(run,id.toString()),detail.item().spec(),branch),reply);

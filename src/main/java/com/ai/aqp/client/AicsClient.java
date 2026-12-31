@@ -1,6 +1,8 @@
 package com.ai.aqp.client;
 
 import com.ai.aqp.codec.EvaluationWire;
+import com.ai.aqp.repository.AicsBindingRepository;
+import com.ai.aqp.client.AicsProtocol.Decision;
 import com.ai.aqp.config.AqpProperties;
 import com.ai.aqp.dto.AgentTrace;
 import com.ai.aqp.service.ExecutionService.Task;
@@ -26,6 +28,7 @@ import static com.ai.aqp.exception.EvaluationException.conflict;
 /** AICS-EVAL/1 回环适配器。每次调用独立登录，不在进程内缓存令牌或试次。 */
 @Component
 public class AicsClient {
+    private final AicsBindingRepository bindings;
     private final AqpProperties cfg;
     private final Environment env;
     private final org.springframework.jdbc.core.JdbcTemplate db;
@@ -33,6 +36,7 @@ public class AicsClient {
     private final String key;
     private final String channel;
     private final String keyId;
+    private final Map<String,String> signing;
     private final long tenant;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
             .followRedirects(HttpClient.Redirect.NEVER).build();
@@ -41,11 +45,14 @@ public class AicsClient {
 
     /**
      * 选择唯一部署协议，校验 AICS 专用配置，禁止回退旧接口。
+     * @param bindings 独立试次引用
      * @param cfg 服务端白名单和专用登录配置
      * @param env 仅从部署配置读取密钥与目标身份
      * @param db 核对当前控制库真实项目编号
      */
-    public AicsClient(AqpProperties cfg, Environment env, org.springframework.jdbc.core.JdbcTemplate db) {
+    public AicsClient(AqpProperties cfg, Environment env, org.springframework.jdbc.core.JdbcTemplate db,
+                      AicsBindingRepository bindings) {
+        this.bindings=bindings;
         this.db = db;
         this.cfg = cfg;
         this.env = env;
@@ -57,6 +64,21 @@ public class AicsClient {
         key = setting("SIGNING_KEY");
         channel = setting("CHANNEL");
         keyId = setting("KEY_ID");
+        var keys=new java.util.HashMap<String,String>();
+        if (enabled) {
+            keys.put(keyId,key);
+            var priorId=env.getProperty("AQP_AICS_PREVIOUS_KEY_ID","");
+            var prior=env.getProperty("AQP_AICS_PREVIOUS_SIGNING_KEY","");
+            if (priorId.isBlank()!=prior.isBlank() || priorId.equals(keyId)
+                    || prior.equals(channel) || prior.equals(key)) throw new IllegalArgumentException("历史签名密钥错误");
+            if (!prior.isBlank()) {
+                EvaluationWire.sign("manifest",priorId,"",prior);
+                keys.put(priorId,prior);
+            }
+            for (String revoked:env.getProperty("AQP_AICS_REVOKED_KEY_IDS","").split(",")) keys.remove(revoked.strip());
+            if (!keys.containsKey(keyId)) throw new IllegalArgumentException("当前签名密钥已撤销");
+        }
+        signing=Map.copyOf(keys);
         tenant = enabled ? Long.parseLong(setting("TENANT_ID")) : 0;
         if (enabled) {
             if (tenant <= 0 || cfg.agentUser().isBlank() || !cfg.build().matches("[0-9a-f]{64}")
@@ -113,16 +135,18 @@ public class AicsClient {
      */
     private JsonNode verify(JsonNode data, String kind) throws IOException {
         boolean manifest = "manifest".equals(kind);
+        String id=data.path("keyId").asText();
+        String signingKey=signing.get(id);
         String raw = data.path(manifest ? "snapshot" : "receipt").textValue();
         if (raw == null || raw.getBytes(StandardCharsets.UTF_8).length > (manifest ? 65536 : 131072)
-                || !keyId.equals(data.path("keyId").textValue())
+                || signingKey==null || manifest && !keyId.equals(id)
                 || !EvaluationWire.PROTOCOL.equals(data.path("protocol").textValue())
-                || !EvaluationWire.matches(EvaluationWire.sign(kind, keyId, raw, key), data.path("proof").textValue())) {
+                || !EvaluationWire.matches(EvaluationWire.sign(kind, id, raw, signingKey), data.path("proof").textValue())) {
             throw new IOException("认证失败");
         }
         JsonNode doc = json.readTree(raw);
         if (!EvaluationWire.PROTOCOL.equals(doc.path("protocol").textValue())
-                || !cfg.build().equals(doc.path("build").textValue())
+                || manifest && !cfg.build().equals(doc.path("build").textValue())
                 || !setting("PROJECT_KEY").equals(doc.path("projectKey").textValue())
                 || !setting("TARGET_KEY").equals(doc.path("targetKey").textValue())
                 || !setting("ENVIRONMENT").equals(doc.path("environment").textValue())
@@ -165,20 +189,10 @@ public class AicsClient {
         }
         var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
         try (var stream = response.body()) {
-            if (task != null) {
-                String state = response.headers().firstValue("X-AQP-Acceptance").orElse("UNKNOWN");
-                if ("NOT_ACCEPTED".equals(state) && response.statusCode() >= 400) {
-                    throw new Rejected();
-                }
-                // 提交后无论响应头是否完整都以原试次核对，不读不可信的错误正文。
-                return json.nullNode();
-            }
-            if (response.statusCode() != 200 && response.statusCode() != 202) {
-                throw new IOException("客服接口拒绝");
-            }
             int limit = 2 * 1024 * 1024;
-            try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-                var future = pool.submit(() -> stream.readNBytes(limit + 1));
+            {
+                var future = new java.util.concurrent.FutureTask<>(()->stream.readNBytes(limit + 1));
+                Thread.startVirtualThread(future);
                 byte[] bytes;
                 try {
                     bytes = future.get(Math.min(left, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
@@ -189,7 +203,14 @@ public class AicsClient {
                     throw new IOException("响应过大");
                 }
                 var root = json.readTree(bytes);
-                if (!"AICS-0000".equals(root.path("code").textValue()) || !root.path("data").isObject()) {
+                String state=response.headers().firstValue("X-AQP-Acceptance").orElse("UNKNOWN");
+                var decision=AicsProtocol.decide(response.statusCode(),root.path("code").textValue(),state,task!=null);
+                if (decision==Decision.ACCEPTED) return root.path("data");
+                if (decision!=Decision.OK) {
+                    String retry=response.headers().firstValue("Retry-After").orElse("");
+                    throw new ProtocolFailure(decision,retry.matches("[0-9]{1,5}")?Long.parseLong(retry)*1000:0);
+                }
+                if (!root.path("data").isObject()) {
                     throw new IOException("客服响应异常");
                 }
                 return root.get("data");
@@ -283,8 +304,89 @@ public class AicsClient {
         return "";
     }
 
-    /** 明确未受理可安全终结，不产生额外派发。 */
-    private static final class Rejected extends IOException { }
+    /** 仅传递受控处置码和退避时间，禁止透传错误原文。 */
+    private static final class ProtocolFailure extends IOException {
+        private final Decision decision;
+        private final long retryMillis;
+
+        /** @param decision 协议处置
+         * @param retryMillis 服务端最短退避毫秒数
+         */
+        private ProtocolFailure(Decision decision,long retryMillis) {
+            this.decision=decision;
+            this.retryMillis=retryMillis;
+        }
+    }
+
+    /** 一次执行至多续登一次，只允许重试 GET。 */
+    private final class Reader {
+        private final Task task;
+        private final long deadline;
+        private String token;
+        private boolean renewed;
+
+        /** @param task 冻结试次
+         * @param deadline 读取截止
+         * @throws Exception 登录失败
+         */
+        private Reader(Task task,long deadline) throws Exception {
+            this.task=task;
+            this.deadline=deadline;
+            token=login(deadline);
+        }
+
+        /** @param path 平台生成的只读路径
+         * @return 业务数据
+         * @throws Exception 协议拒绝或预算耗尽
+         */
+        private JsonNode get(String path) throws Exception {
+            for (int i=0;;i++) {
+                long delay=200L*(i+1)+java.util.concurrent.ThreadLocalRandom.current().nextInt(100);
+                try {
+                    return call(path,token,null,null,deadline);
+                } catch (ProtocolFailure failure) {
+                    if (failure.decision==Decision.RELOGIN && !renewed) {
+                        renewed=true;
+                        token=login(deadline);
+                        var current=verify(call("/api/evaluation/manifest",token,null,null,deadline),"manifest");
+                        if (!sameGrant(task.branch().environment(),current)) throw new ProtocolFailure(Decision.REVOKED,0);
+                        continue;
+                    }
+                    if (failure.decision!=Decision.RETRY) throw failure;
+                    delay=Math.max(delay,failure.retryMillis);
+                } catch (IOException disconnected) {
+                    // 连接中断只能重读。
+                }
+                if (i>=2 || TimeUnit.MILLISECONDS.toNanos(delay)>=deadline-System.nanoTime())
+                    throw new ProtocolFailure(Decision.RETRY,0);
+                Thread.sleep(delay);
+            }
+        }
+    }
+
+    /** @param frozen 原计划
+     * @param current 已经校验当前部署身份的清单
+     * @return 授权主体和版本是否保持不变
+     */
+    private boolean sameGrant(com.ai.aqp.dto.RunPlan.Environment frozen,JsonNode current) throws IOException {
+        var original=json.readTree(frozen.agent());
+        for (String name:new String[]{"protocol","projectKey","targetKey","principalRef","environment","grantVersion"}) {
+            if (!current.hasNonNull(name) || !current.get(name).equals(original.path(name))) return false;
+        }
+        return true;
+    }
+
+    /** @param frozen 原计划
+     * @return 当前仍有权读取原件，部署升级本身不会撤权
+     */
+    public boolean authorized(com.ai.aqp.dto.RunPlan.Environment frozen) {
+        if (!enabled) return false;
+        try {
+            return trusted(frozen) && sameGrant(frozen,json.readTree(manifest()));
+        } catch (IOException failure) {
+            return false;
+        }
+    }
 
     /**
      * 登录后再次核对租户。
@@ -308,6 +410,32 @@ public class AicsClient {
 
     /** @return 本次预检核签的清单原文，不可用时阻止执行 */
     public String manifest() {
+        return envelope().get("snapshot").textValue();
+    }
+
+    /**
+     * 从真实清单响应携带原始签名，禁止按本地快照补签。
+     * @param plan 已预检的原始配置
+     * @return 保留签名的冻结计划
+     */
+    public com.ai.aqp.dto.RunPlan.Environment freeze(com.ai.aqp.dto.RunPlan.Environment plan) {
+        var data=envelope();
+        if (!plan.agent().equals(data.get("snapshot").textValue())) throw conflict("预检期间清单变化");
+        return new com.ai.aqp.dto.RunPlan.Environment(plan.agent(),plan.binding(),plan.policy(),plan.judge(),
+                data.get("keyId").textValue(),data.get("proof").textValue());
+    }
+
+    /** @param frozen 待重验的历史清单
+     * @return 签名有效且密钥未被撤销
+     */
+    public boolean trusted(com.ai.aqp.dto.RunPlan.Environment frozen) {
+        if (frozen.keyId()==null || !signing.containsKey(frozen.keyId())) return false;
+        return EvaluationWire.matches(EvaluationWire.sign("manifest",frozen.keyId(),frozen.agent(),
+                signing.get(frozen.keyId())),frozen.proof());
+    }
+
+    /** @return 完整已验签清单信封 */
+    private JsonNode envelope() {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         try {
             var data = call("/api/evaluation/manifest", login(deadline), null, null, deadline);
@@ -323,7 +451,7 @@ public class AicsClient {
                     "GUARD_DECISION", "ROUTE_ACTION"))) {
                 throw new IOException("缺少评测能力");
             }
-            return data.get("snapshot").textValue();
+            return data;
         } catch (Exception failure) {
             if (failure instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -336,38 +464,37 @@ public class AicsClient {
      * 派发一次后只读核账。恢复路径没有 POST 问答权限。
      * @param task 已冻结目标与问题
      * @param seconds 原执行或核账窗口剩余秒数
+     * @param owner 当前有效持有者
      * @param submit 是否拥有首次派发权
      * @return 已核实的答复或有明确类别的错误
      */
-    public AgentReply execute(Task task, int seconds, boolean submit) {
+    public AgentReply execute(Task task, int seconds, boolean submit, String owner) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         String trial = task.id().trialId();
         try {
-            String token = login(deadline);
+            var reader=new Reader(task,deadline);
             if (submit) {
                 try {
-                    call("/api/turns", token, Map.of("message", task.spec().question(),
+                    var accepted=call("/api/turns", reader.token, Map.of("message", task.spec().question(),
                             "idempotencyKey", "aqp1-" + trial), task, deadline);
-                } catch (Rejected rejected) {
-                    return AgentReply.error("NOT_ACCEPTED", null);
-                } catch (IOException uncertain) {
-                    // 连接断开可能发生在提交之后，继续查询，不重发。
+                    if (accepted.isObject()) {
+                        if (!bindings.submitted(owner,accepted)) return AgentReply.error("AGENT_UNKNOWN",null);
+                    } else {
+                        bindings.acceptance(owner,"ACCEPTED","ACCEPTED");
+                    }
+                } catch (ProtocolFailure failure) {
+                    var decision=failure.decision;
+                    boolean denied=decision==Decision.CONFIG_DRIFT || decision==Decision.NOT_ACCEPTED;
+                    bindings.acceptance(owner,denied?"NOT_ACCEPTED":"UNKNOWN",decision.name());
+                    return AgentReply.error(decision==Decision.RECONCILE?"AGENT_UNKNOWN":decision.name(),null);
+                } catch (IOException | java.util.concurrent.TimeoutException uncertain) {
+                    return AgentReply.error("AGENT_UNKNOWN",null);
                 }
             }
-            int misses = 0;
             String terminal=null;
             String boundTurn=null;
             while (System.nanoTime() < deadline) {
-                JsonNode ref;
-                try {
-                    ref = call("/api/evaluation/trials/" + trial, token, null, null, deadline);
-                } catch (IOException unavailable) {
-                    if (++misses >= 3) {
-                        break;
-                    }
-                    Thread.sleep(300L * misses);
-                    continue;
-                }
+                JsonNode ref=reader.get("/api/evaluation/trials/" + trial);
                 String id = ref.path("turnId").asText();
                 if (!trial.equals(ref.path("trialId").textValue()) || !id.matches("[1-9][0-9]{0,18}")
                         || !task.id().runId().equals(ref.path("runId").textValue())
@@ -375,10 +502,12 @@ public class AicsClient {
                     return AgentReply.error("EVIDENCE", null);
                 }
                 if (boundTurn!=null && !boundTurn.equals(id)) return AgentReply.error("EVIDENCE",null);
+                String delivery=terminal==null?"UNOBSERVED":terminal.isBlank()?"MISSING":"RECEIVED";
+                if (!bindings.bind(owner,ref,delivery)) return AgentReply.error("EVIDENCE",null);
                 boundTurn=id;
                 String status = ref.path("status").asText();
                 if (submit && terminal==null && ("PENDING".equals(status) || "RUNNING".equals(status))) {
-                    terminal=await(token,id,deadline);
+                    terminal=await(reader.token,id,deadline);
                     continue;
                 }
                 if (terminal!=null && !terminal.isBlank() && !terminal.equals(status)) {
@@ -387,18 +516,33 @@ public class AicsClient {
                 if ("FAILED".equals(status) || "INTERRUPTED".equals(status)) {
                     return AgentReply.error("AGENT_FAILED", null);
                 }
-                if (!"SUCCEEDED".equals(status) || "PENDING".equals(ref.path("evidenceState").asText())) {
+                if ("SUCCEEDED".equals(status) && "UNAVAILABLE".equals(ref.path("evidenceState").asText()))
+                    return AgentReply.error("EVIDENCE",null);
+                if (!"SUCCEEDED".equals(status)) {
                     Thread.sleep(750);
                     continue;
                 }
-                var turn = call("/api/turns/" + id, token, null, null, deadline);
-                var proof = call("/api/evaluation/turns/" + id + "/evidence?trialId=" + trial, token, null, null, deadline);
+                var turn = reader.get("/api/turns/" + id);
+                JsonNode proof;
+                try {
+                    proof=reader.get("/api/evaluation/turns/" + id + "/evidence?trialId=" + trial);
+                } catch (ProtocolFailure failure) {
+                    if (failure.decision!=Decision.RETRY) throw failure;
+                    return AgentReply.error("EVIDENCE",null);
+                }
                 if (!id.equals(turn.path("id").asText()) || !status.equals(turn.path("status").asText())
                         || !"READY".equals(proof.path("state").asText())) {
                     return AgentReply.error("EVIDENCE", null);
                 }
                 return checked(task, ref, turn.path("answer").textValue(), proof);
             }
+        } catch (ProtocolFailure failure) {
+            return AgentReply.error(switch(failure.decision) {
+                case RETRY -> "AGENT_UNKNOWN";
+                case RELOGIN,REVOKED -> "REVOKED";
+                case EXPIRED -> "EXPIRED";
+                default -> "EVIDENCE";
+            },null);
         } catch (CrossTurn mismatch) {
             return AgentReply.error("EVIDENCE",null);
         } catch (Exception failure) {
@@ -445,6 +589,18 @@ public class AicsClient {
      * @return 版本数据完整且一致
      */
     static boolean versionsMatch(JsonNode plan, JsonNode facts) {
+        var executed=facts.at("/executionVersions/models");
+        var stages=facts.at("/usage/stages");
+        if (!executed.isObject() || !stages.isArray()) return false;
+        var seen=new java.util.HashSet<String>();
+        for (var stage:stages) {
+            String name=stage.path("stage").asText();
+            if (!java.util.Set.of("MAIN","DOMAIN","COMPACTION","GUARD").contains(name)
+                    || !seen.add(name) || stage.path("calls").asInt(0)<1) return false;
+            var expected=plan.at("/components/models/"+("GUARD".equals(name)?"small":"primary"));
+            if (!expected.asText().matches("[0-9a-f]{64}") || !expected.equals(executed.path(name))) return false;
+        }
+        if (seen.size()!=executed.size()) return false;
         var guard=plan.at("/components/guardVersion");
         var prompt=plan.path("promptsDigest");
         return guard.isIntegralNumber() && guard.canConvertToLong() && guard.longValue()>=0
@@ -468,11 +624,8 @@ public class AicsClient {
             var facts = verify(proof, "receipt");
             var snapshot = task.branch().environment().agent();
             String digest = EvaluationWire.digest(snapshot);
-            for (String field : new String[]{"runId","trialId","turnId","sessionId","executionId","manifestDigest"}) {
-                if (!ref.path(field).isTextual() || !ref.get(field).equals(facts.path(field))) {
-                    throw new IOException("执行引用不符");
-                }
-            }
+            if (!trusted(task.branch().environment()) || !AicsBindingRepository.matches(ref,facts)
+                    || !task.branch().build().equals(facts.path("build").textValue())) throw new IOException("执行引用不符");
             if (!task.id().trialId().equals(facts.path("trialId").textValue())
                     || !task.id().runId().equals(facts.path("runId").textValue())
                     || !EvaluationWire.digest(task.spec().question()).equals(facts.path("questionDigest").textValue())
@@ -505,7 +658,7 @@ public class AicsClient {
     public JsonNode facts(Task task, AgentReply reply) {
         try {
             var facts = verify(reply.aicsProof(), "receipt");
-            if (!checked(task, facts, reply.answer(), reply.aicsProof()).verified()
+            if (!checked(task, bindings.reference(task.id().trialId()), reply.answer(), reply.aicsProof()).verified()
                     || !facts.path("turnId").asText().equals(reply.trace().turnId())
                     || !facts.path("sessionId").asText().equals(reply.trace().sessionId())) {
                 throw new IOException("原答校验失败");

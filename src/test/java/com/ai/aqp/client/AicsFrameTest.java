@@ -17,6 +17,12 @@ class AicsFrameTest {
         assertFalse(AicsClient.versionsMatch(plan,facts));
         plan.putObject("components").put("guardVersion",9);
         var versions=facts.putObject("executionVersions").put("guardVersion",9).put("mainPrompt","a".repeat(64));
+        plan.withObject("/components").withObject("/models").put("primary","c".repeat(64));
+        facts.withObject("/usage").putArray("stages").addObject().put("stage","MAIN").put("calls",1);
+        assertFalse(AicsClient.versionsMatch(plan,facts));
+        versions.withObject("/models").put("MAIN","d".repeat(64));
+        assertFalse(AicsClient.versionsMatch(plan,facts));
+        versions.withObject("/models").put("MAIN","c".repeat(64));
         assertTrue(AicsClient.versionsMatch(plan,facts));
         versions.put("guardVersion",10);
         assertFalse(AicsClient.versionsMatch(plan,facts));

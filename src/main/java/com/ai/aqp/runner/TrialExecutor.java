@@ -157,12 +157,21 @@ public class TrialExecutor {
         if (first || "ANSWERED".equals(w.stage())) {
             try {
                 com.ai.aqp.grader.AicsGrader.validate(task.spec(),1);
-                if (endpoint.timeoutSeconds()==0 || !planner.environment(fleet.verified(b.port())).equals(b.environment())) {
+                if (endpoint.timeoutSeconds()==0 || !(first?planner.matches(b.environment(),fleet.verified(b.port()))
+                        :client.authorized(b.environment()))) {
                     fail(w,null,"PREFLIGHT","客服部署已变化或暂停");
                     return;
                 }
             } catch (com.ai.aqp.exception.EvaluationException invalid) {
                 fail(w,null,"PREFLIGHT","客服能力、授权或冻结版本不匹配");
+                return;
+            }
+        }
+        if ("ANSWERED".equals(w.stage()) && reply==null) {
+            try {
+                reply=journal.restore(w);
+            } catch (com.ai.aqp.exception.EvaluationException unavailable) {
+                finish(w,new TrialResult("UNKNOWN","原件缺失或已过期",null,null,List.of()),"EVIDENCE");
                 return;
             }
         }
@@ -173,17 +182,17 @@ public class TrialExecutor {
                 fail(w,null,"AGENT_LIMIT","提交资格不足");
                 return;
             }
-            reply=client.execute(task,Math.min(timeout,budget-1),first);
+            reply=client.execute(task,Math.min(timeout,budget-1),first,w.owner());
             if (first && "AGENT_UNKNOWN".equals(reply.error())) {
                 if (!journal.reconcile(w)) return;
-                reply=client.execute(task,25,false);
+                reply=client.execute(task,25,false,w.owner());
             }
             if (!journal.answered(w,reply)) return;
         }
         if (reply==null || reply.error()!=null) {
             String code=reply==null?"EVIDENCE":reply.error();
-            if ("EVIDENCE".equals(code)) {
-                finish(w,new TrialResult("UNKNOWN","签名或执行证据缺失",null,null,List.of()),"EVIDENCE");
+            if (java.util.Set.of("EVIDENCE","EXPIRED","CONFLICT").contains(code)) {
+                finish(w,new TrialResult("UNKNOWN","签名或执行证据缺失",null,null,List.of()),code);
             } else {
                 fail(w,null,code,"客服调用未完成："+code);
             }
@@ -202,16 +211,16 @@ public class TrialExecutor {
                 return;
             }
             if (endpoint.timeoutSeconds()==0 || planner.judgeVersion().isBlank()
-                    || !planner.environment(client.manifest()).equals(b.environment())) {
+                    || !("REGRADE".equals(w.kind())?client.authorized(b.environment())
+                    :planner.matches(b.environment(),client.manifest()))) {
                 fail(w,reply,"SCORING","目标授权或裁判策略改变");
                 return;
             }
-            int seconds=journal.dispatch(w,true);
+            int seconds=journal.dispatch(w,true,reply);
             if (seconds<2) {
                 fail(w,reply,seconds==-1?"JUDGE_BUDGET_EXPIRED":"JUDGE_LIMIT","原时限、审核或额度不足，保留已核验原答");
                 return;
             }
-            if (!journal.projection(w,reply)) return;
             var judged=grading.behavior(task,result,Math.min(40,seconds-1));
             String problem="ERROR".equals(judged.verdict()) ?
                     (ModelJudge.uncertain(judged.review())?"JUDGE_UNKNOWN":"JUDGE") : null;

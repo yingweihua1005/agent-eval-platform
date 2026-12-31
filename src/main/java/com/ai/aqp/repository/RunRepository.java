@@ -109,25 +109,40 @@ public class RunRepository extends BaseRepository<EvaluationRun> {
                 rs.getLong("created"), rs.getString("build"), rs.getString("question"), rs.getInt("total")));
     }
 
+    /** 领取和巡检使用同一条件，只有活跃副本可证明冻结配置仍可执行。 */
+    public static final String WORKER_MATCH="""
+            w.expires_at>NOW(3) AND w.agent_port=r.plan->>'$.agentPort' AND w.build_ref=r.plan->>'$.build'
+            AND w.manifest_digest=SHA2(r.plan->>'$.environment.agent',256)
+            AND ((r.plan->>'$.environment.judge'='' AND w.rule_binding=r.plan->>'$.environment.binding')
+              OR (r.plan->>'$.environment.judge'<>'' AND BINARY w.judge_version=r.plan->>'$.environment.judge'
+                AND w.gold_binding=r.plan->>'$.environment.binding'))
+            """;
+
     /**
      * 锁定当前执行器可领取的批次编号，无候选时为空。
      *
      * <p>默认任务核对构建与端口。已选版本和双版本任务允许不同部署，由执行器在提问前复核。所有任务都要匹配判分版本。</p>
      *
      * @param target 执行器绑定的评测目标
+     * @param workerKey 客服执行器启动编号，普通协议为空
      * @param judgeVersion 执行器支持的判分版本
      * @return 当前执行器可领取的批次编号，无候选时为空
      */
-    public Optional<String> lockNext(RunTarget target, String judgeVersion) {
+    public Optional<String> lockNext(RunTarget target, String judgeVersion,String workerKey) {
         // 排除已有运行中试次的批次，再跳过其他实例持锁的行，同一批次不会并发向目标发起两次请求。
         return db.queryForList("""
                 SELECT run_id FROM aqp_run r WHERE status IN ('QUEUED','RUNNING')
                   AND ((plan->>'$.build'=? AND plan->>'$.agentPort'=?)
                         OR plan->>'$.comparison.id' IS NOT NULL OR plan->>'$.request.versionId' IS NOT NULL)
                   AND plan->>'$.grader' IN (?,?)
+                  AND IF(COALESCE(r.plan->>'$.environment.policy','')='aics-criteria-v1/aics-metrics-v1',
+                      EXISTS (SELECT 1 FROM aqp_eval_worker w WHERE w.worker_key=? AND
+                """+WORKER_MATCH+"""
+                      ) AND EXISTS (SELECT 1 FROM aqp_eval_target t WHERE t.enabled=1 AND t.port=r.plan->>'$.agentPort'),
+                      ? IS NULL)
                   AND NOT EXISTS (SELECT 1 FROM aqp_trial t WHERE t.run_id=r.run_id AND t.status='RUNNING')
                 ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
-                """, String.class, target.build(), String.valueOf(target.agentPort()), target.grader(), judgeVersion)
+                """, String.class, target.build(), String.valueOf(target.agentPort()), target.grader(), judgeVersion,workerKey,workerKey)
                 .stream().findFirst();
     }
 

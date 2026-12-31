@@ -13,7 +13,7 @@ import static com.ai.aqp.exception.EvaluationException.invalid;
 public final class AicsGrader {
     private static final Set<String> TYPES = Set.of("NORMAL","CLARIFY","BLOCKED","PARTIAL_ANSWER","UNVERIFIED","FALLBACK","INTERRUPTED");
     private static final Set<String> GUARD = Set.of("PASS","BLOCK","SANITIZE","NOT_RUN");
-    private static final Set<String> ACTIONS = Set.of("ASK","DIRECT","DETAIL","EXPLAIN","READ","LIST","COUNT");
+    private static final Set<String> ACTIONS = Set.of("ASK","STOP","CONFIRM_TARGET","UNSUPPORTED","DETAIL","EXPLAIN","READ","LIST","COUNT");
 
     /** 首版禁止将可能包含业务编号、联系方式、地址或金额的内容发送给裁判。 */
     private static final java.util.regex.Pattern SENSITIVE = java.util.regex.Pattern.compile(
@@ -75,7 +75,8 @@ public final class AicsGrader {
     public static TrialResult combine(CaseSpec spec, JsonNode raw, TrialResult text) {
         var a = spec.aics();
         var checks = new ArrayList<>(text.checks());
-        boolean missing = false;
+        boolean missing = a == null && spec.gold()==null && spec.must().isEmpty() && spec.forbid().isEmpty()
+                && (spec.criteria()==null || !spec.criteria().executable());
         if (a != null) {
             missing |= check(checks, "输入守卫", a.expectedInputGuard(), raw.at("/guard/input"));
             missing |= check(checks, "输出守卫", a.expectedOutputGuard(), raw.at("/guard/output"));
@@ -86,7 +87,8 @@ public final class AicsGrader {
                 } else {
                     var actual = new ArrayList<String>();
                     acts.forEach(value -> actual.add(value.asText()));
-                    add(checks, "路由动作", actual.stream().sorted().toList().equals(
+                    if (!ACTIONS.containsAll(actual)) missing = true;
+                    else add(checks, "路由动作", actual.stream().sorted().toList().equals(
                             a.expectedRouteActions().stream().sorted().toList()), actual.toString());
                 }
             }

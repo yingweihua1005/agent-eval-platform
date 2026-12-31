@@ -255,7 +255,7 @@ function group(k){
 }
 // 提供固定版本的全量执行和子集选测入口。
 function runPage(c){
-    return heading('批量评测','先选由谁回答，再选题集。确认题数和预计问答次数后才会执行。',btn('go','版本对比','duels')+btn('go','用例库','bank'))+
+    return heading('批量评测','先选由谁回答，再选题集。确认题数和预计问答次数后才会执行。',(unsupportedForCustomer('duels')?'':btn('go','版本对比','duels'))+btn('go','用例库','bank'))+
         `<section><h2>1　选择被测 Agent</h2>${dvPicker(c,"runVersion")}<small><a href="#targets">查看或管理版本 →</a></small><h2>2　选择要测的题</h2><label>固定版本<select id="scope"><option value="">请选择题集和版本</option>${versionsOptions(versions)}</select></label>
         <small><a href="#DATA">去评测集保存版本 →</a></small>
         <div id="scopePreview"></div><small>下一步 · 点「运行全量」核对本版题目和费用。确认提交后自动打开报告。</small><div class="bar">${primary('full','运行全量')+btn('version','选择部分用例')}</div>
@@ -355,16 +355,19 @@ function reportPage(r,attempts=[],tickets=[]){
     const choices=p.comparison?[]:records.filter(x=>x.id!==run.id);
     const head=heading('评测报告 · '+run.id.slice(0,8),`${regressionLabels[req.selection]|| (req.selection==='APPROVED'?'全部有效已审':req.sourceVersion?'版本选测 '+req.sourceVersion.slice(0,8):word[r.scope])} · ${p.build.slice(0,14)} · 端口 ${p.agentPort} ${req.versionId?'· 固定版本 '+short(req.versionId):''} · ${p.grader} · ${new Date(run.created).toLocaleString()}`,
         (canWrite?btn('evidence','导出报告'):'')+(p.comparison?primary('go',(p.comparison.side==='BASELINE'?'基线':'候选')+' · 查看双版本对比','duels/'+p.comparison.id)+(canWrite&&run.status==='DONE'&&failures.length?btn('retry','按原版复现失败 '+failures.length+' 项'):''):canWrite?(run.status==='DONE'?btn('repeat','整批重跑')+(failures.length?primary('retry','复测失败 '+failures.length+' 项'):''):done?'':btn('stop','取消后续执行')):''));
-    return head+reportNext(r,tickets)+reportSummary(r)+`<section><div class="row"><h2>执行详情与判定依据</h2>${link('go','查看问题单 →','issues')}</div>
+    const queue=r.queue, reason={PAUSED:'目标暂停',WAITING_TARGET:'等待健康实例',VERSION_DRIFT:'等待匹配的版本或裁判',DAILY_BUDGET:'等待每日额度恢复'};
+    const status=queue ? '<section><b>客服交付</b> · 收到终帧 '+esc(queue.delivered)+' 次 · 未收到终帧 '+esc(queue.missing)+' 次'+
+        (queue.reason?' · '+esc(reason[queue.reason]||queue.reason)+(queue.remaining==null?'':' · '+(queue.reason==='DAILY_BUDGET'?'重置':'等待上限')+'剩余 '+esc(queue.remaining)+' 秒'):'')+'</section>':'';
+    return head+status+reportNext(r,tickets)+reportSummary(r)+`<section><div class="row"><h2>执行详情与判定依据</h2>${link('go','查看问题单 →','issues')}</div>
         <p>已执行 ${trials.filter(t=>t.status==='DONE').length} · 在途 ${trials.filter(t=>t.status==='RUNNING').length} · 等待 ${trials.filter(t=>t.status==='QUEUED').length} · 已取消 ${trials.filter(t=>t.status==='CANCELLED').length}</p>
         ${attempts.length?'<details><summary>执行与重判记录 · '+attempts.length+'</summary>'+attemptTable(attempts)+'</details>':''}
         ${manifestPanel(p)}${receiptPanel(r)}
         <div class="tip">${r.evidence.sources.SIMULATION?'模拟模型 · 仅验证流程。':''}${r.evidence.sources.REPLAY?'含回放记录。':''}单轮问答 · 仅限离线复核，不能发布或关单。<br><small>缺少 ${esc(r.evidence.unavailable.join('、'))}</small></div>
-        ${r.scope==='REGRESSION'&&coverage(req.items).length?`<details open><summary>缺少 ${coverage(req.items).length} 项项目保护</summary>${coverage(req.items).map(question).join('')}</details>`:''}
+        ${!queue&&r.scope==='REGRESSION'&&coverage(req.items).length?`<details open><summary>缺少 ${coverage(req.items).length} 项项目保护</summary>${coverage(req.items).map(question).join('')}</details>`:''}
         ${r.timing.some(t=>t.part>1)?`<details open><summary>分段执行明细</summary>${table(['段','单次执行','通过','失败','异常 / 暂时无法判断'],Object.entries(r.timing.reduce((m,t,n)=>{(m[t.part]??=[]).push(trials[n].result?.verdict);return m},{})).map(([part,v])=>tr(part,v.length,v.filter(x=>x==='PASS').length,v.filter(x=>x==='FAIL').length,v.filter(x=>['ERROR','UNKNOWN'].includes(x)).length)))}</details>`:''}
         ${r.judgments.length?`<details open><summary>原答重判记录 · 仅供分析，不改原结论</summary>${r.judgments.map(j=>'<p>'+link('trial',j.trialId.slice(0,8),j.trialId)+'　#'+j.seq+' '+tag(j.result.verdict)+' '+esc(j.result.reason)+'</p>').join('')}</details>`:''}
          ${r.opinion?'<p>复核人 '+esc(r.opinion.actor)+' · '+esc(new Date(r.opinion.created).toLocaleString())+'　'+esc(r.opinion.reason)+'</p>':''}
-        ${r.scope==='REGRESSION'&&!r.reviewable&&state.candidate&&state.candidate!==run.id?link('report','查看最新项目全量',state.candidate):''}
+        ${!queue&&r.scope==='REGRESSION'&&!r.reviewable&&state.candidate&&state.candidate!==run.id?link('report','查看最新项目全量',state.candidate):''}
         ${canReview()&&r.reviewable?primary('auditReport','独立复核报告'):''}
         <details><summary>指标分母与排除项</summary>`+table(['指标','结果','分子 / 分母','排除单次执行'],r.metrics.map(m=>tr(esc(m.name),m.denominator?(100*m.numerator/m.denominator).toFixed(1)+'%':'无可判样本',m.numerator+' / '+m.denominator,m.excluded.map(id=>link('trial',id.slice(0,8),id)).join(' '))))+
         `</details><details><summary>Agent 指标 · 8 维 21 项（${r.indicators.filter(m=>m.value!=null).length} 项有数据）</summary>`+
@@ -396,6 +399,10 @@ async function advance(mode,id){
     scope();
 }
 // 每次切换视图递增请求序号，只允许最新异步结果更新界面。
+// 旧协议保留全部入口。客服版在导航、搜索和直接书签处使用同一组限制。
+function unsupportedForCustomer(id){
+    return target?.protocol==='AICS-EVAL/1' && ['test','quality','human','experiment','baseline','business','duels','verification','release'].includes(id);
+}
 async function render(){
     clearTimeout(poll);const turn=++epoch;
     const [page,id]=location.hash.slice(1).split('/');
@@ -406,6 +413,7 @@ async function render(){
     state=data;target=t;records=runs;canWrite=['admin','evaluator'].includes(data.member.role);
     // 从题集进入批量评测时携带快照编号，保留 #run/批次号 旧书签的单批复盘语义。
     route=page==='run-set'?'run':page||'home';arg=page==='run-set'?undefined:id;
+    if(unsupportedForCustomer(route))route='home';
     if(route==='management'&&state.member.role!=='admin')route='home';
     if(!canWrite&&['import','run','test','records'].includes(route))route=canReview()?'review':'history';
     const maxRevision=new Map();
@@ -442,6 +450,10 @@ async function render(){
         if(!/^[a-f0-9-]{36}$/.test(id))throw Error('批次编号无效');
         const [result,attempts,tickets]=await Promise.all([wf('/reports/'+id),api('execution/'+id),wf('/issues')]);
         if(turn!==epoch)return;
+        if(result.detail.run.plan.environment?.policy==='aics-criteria-v1/aics-metrics-v1'){
+            result.queue=await api('runs/'+id+'/queue');
+            if(turn!==epoch)return;
+        }
         report=result;html=reportPage(result,attempts,tickets);
         if(!['DONE','CANCELLED'].includes(result.detail.run.status)&&!$('modal').open)poll=setTimeout(refresh,1500);
     }else if(Object.hasOwn(regressionModes,route)){

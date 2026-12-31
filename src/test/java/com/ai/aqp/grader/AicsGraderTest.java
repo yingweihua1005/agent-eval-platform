@@ -25,6 +25,22 @@ class AicsGraderTest {
         assertEquals("FAIL",AicsGrader.combine(spec,node,text).verdict());
     }
 
+    /** 空数组仅匹配确认未执行，未知动作不能计作有效失败。 */
+    @Test
+    void absentOrUnrecognized() {
+        var spec=new CaseSpec("无外调",List.of(),List.of(),null,null,null,null,
+                new CaseSpec.Aics(null,null,null,List.of()));
+        var text=new AnswerTextGrader().grade(spec,"请说明",null);
+        var node=new ObjectMapper().createObjectNode();
+        assertEquals("UNKNOWN",AicsGrader.combine(spec,node,text).verdict());
+        var actions=node.putArray("routeActions");
+        assertEquals("PASS",AicsGrader.combine(spec,node,text).verdict());
+        actions.add("FUTURE");
+        assertEquals("UNKNOWN",AicsGrader.combine(spec,node,text).verdict());
+        actions.removeAll().add("STOP");
+        assertEquals("FAIL",AicsGrader.combine(spec,node,text).verdict());
+    }
+
     /** 旧序列化保持不变，普通问答即使字面匹配也不能被拦截后放行。 */
     @Test
     void legacyShapeAndFalseBlock() {

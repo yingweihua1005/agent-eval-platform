@@ -23,7 +23,7 @@ const navigation=[
 ];
 // 无写入权限时，评测运行默认进入可查阅的版本对比，账号管理只提供给管理员。
 function visibleTabs(tabs){
-    return tabs.filter(([id])=>id==='management'?state.member.role==='admin':canWrite||!['test','run','import','records'].includes(id));
+    return tabs.filter(([id])=>!unsupportedForCustomer(id)).filter(([id])=>id==='management'?state.member.role==='admin':canWrite||!['test','run','import','records'].includes(id));
 }
 // 报告详情和单批复盘分别随报告与快速测试高亮，保持一级导航位置不变。
 function drawShell(){
