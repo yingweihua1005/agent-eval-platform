@@ -37,15 +37,17 @@ public class MetricArchive {
 
     /** 按主键轮转扫描缺失的终态快照。失败记录留给下一轮，避免阻塞其他批次。
      * @param after 上一页最后一行自增编号
+     * @param aics 按冻结策略在分页前分流，旧计划缺省为原协议
      * @return 待归档行号和业务编号
      */
-    public List<Map<String,Object>> pending(long after){
+    public List<Map<String,Object>> pending(long after, boolean aics){
         return db.queryForList("""
             SELECT r.id,r.run_id FROM aqp_run r WHERE r.id>? AND r.status IN ('DONE','CANCELLED')
+            AND (COALESCE(r.plan->>'$.environment.policy','')='aics-criteria-v1/aics-metrics-v1')=?
             AND NOT EXISTS (SELECT 1 FROM aqp_metric_snapshot s WHERE s.run_id=r.run_id AND s.version=IF(
                 r.plan->>'$.environment.policy'='aics-criteria-v1/aics-metrics-v1','aics-metrics-v1',?))
             ORDER BY r.id LIMIT 8
-            """,after,VERSION);
+            """,after,aics,VERSION);
     }
 
     /**

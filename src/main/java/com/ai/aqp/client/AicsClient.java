@@ -85,8 +85,9 @@ public class AicsClient {
                     || !channel.matches("[!-~]{32,256}") || channel.equals(key)
                     || !env.getProperty("AQP_COMPARE_TARGETS", "").isBlank()
                     || env.getProperty("AQP_SIMULATION", Boolean.class, false)
-                    || env.getProperty("AQP_DB_NAME", "aqp_control").equals("aqp_control")) {
-                throw new IllegalArgumentException("需配置独立控制库、真实目标及专用评测账号");
+                    || env.getProperty("AQP_DB_NAME", "").isBlank()
+                    || !env.getProperty("AQP_DB_NAME").equals(db.queryForObject("SELECT DATABASE()", String.class))) {
+                throw new IllegalArgumentException("请核对原控制库连接、真实目标及专用评测账号");
             }
             setting("PROJECT_KEY");
             setting("TARGET_KEY");
