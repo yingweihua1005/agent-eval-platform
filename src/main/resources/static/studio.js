@@ -136,7 +136,9 @@ function bank(review=false){
 // 与 CaseSpec.executable 和 Criteria.executable 对齐。阈值与加分项不能独立判断通过或失败。
 function hasScoringRule(spec){
     const c=spec.criteria;
-    return !!(spec.must?.length||spec.forbid?.length||spec.gold||c?.rules?.some(r=>r.role!=='BONUS')||
+    const a=spec.aics;
+    return !!(a?.expectedInputGuard||a?.expectedOutputGuard||a?.expectedAnswerTypes?.length||
+        Array.isArray(a?.expectedRouteActions)||spec.must?.length||spec.forbid?.length||spec.gold||c?.rules?.some(r=>r.role!=='BONUS')||
         c?.tool||c?.calls?.length||c?.documents||c?.outcome||c?.slots||c?.intent);
 }
 // 送审时展示同一报价例子，区分给审核员看的说明与系统实际检查的条件。
@@ -176,7 +178,12 @@ function editor(k,dest='',copy=false){
         field('basis','业务依据 · 送审必填',c.basis,2)+basisHelp+(k?'':destinations(dest))+`<details ${s.gold?'open':''}><summary>标准答案与评分要求 · 需配置AI 评分</summary>`+
         field('category','业务类别',g.category)+field('need','必须行为 · 每行一项',g.required?.join('\n'),2)+field('ban','禁止行为 · 每行一项',g.prohibited?.join('\n'),2)+field('weights','必须行为权重 · 按顺序填正整数，逗号分隔，可留空',g.weights?.join(','))+
         `<label class="check"><input id="evidence" type="checkbox" ${g.requireEvidence?'checked':''}>回答必须有知识依据</label></details>
-        ${criteriaEditor(s.criteria)}<details><summary>来源与标注 · 不发送给 Agent</summary><div class="grid">${['external','initial','intent','tags','risk'].map((x,n)=>field(x,['外部编号','初态描述','期望意图','标签（同实体可填 entity=编号，逗号分隔）','风险'][n],c[x])).join('')}</div></details>`,
+        ${criteriaEditor(s.criteria)}<details ${s.aics?'open':''}><summary>客服平台 · 单轮断言</summary>
+        <p>仅 AICS-EVAL/1 使用。空白项不校验。普通文本题默认接受 NORMAL 和 CLARIFY。</p>
+        <div class="grid">${field('aicsInput','输入守卫 · PASS / SANITIZE / BLOCK',s.aics?.expectedInputGuard)}
+        ${field('aicsOutput','输出守卫 · 可填 NOT_RUN',s.aics?.expectedOutputGuard)}
+        ${field('aicsTypes','允许的回答类别 · 逗号分隔',s.aics?.expectedAnswerTypes?.join(','))}
+        ${field('aicsActions','动作 · 例如 ASK，无动作填 []',s.aics?.expectedRouteActions?.join(',') || (s.aics?.expectedRouteActions ? '[]' : ''))}</div></details><details><summary>来源与标注 · 不发送给 Agent</summary><div class="grid">${['external','initial','intent','tags','risk'].map((x,n)=>field(x,['外部编号','初态描述','期望意图','标签（同实体可填 entity=编号，逗号分隔）','风险'][n],c[x])).join('')}</div></details>`,
         btn('save','保存草稿',k)+btn('saveRun','保存并试跑',k)+primary('send','保存并送审',k));
 }
 // 组装关键词检查和可选标准答案，保存成功后按用户意图送审或运行前检查。
@@ -186,6 +193,13 @@ async function save(k,action){
     const context=Object.fromEntries(['external','initial','intent','tags','basis','risk'].map(n=>[n,val(n)]));
     const spec={question:val('q'),must:list('must'),forbid:list('forbid'),context,profile:bizProfile(),criteria:readCriteria()};
     if(!spec.question)throw Error('请填写用户问题');
+    // 只在显式配置客服断言的修订上保存扩展，避免改变历史计划摘要。
+    if (['aicsInput','aicsOutput','aicsTypes','aicsActions'].some(id=>val(id))) {
+        const values=id=>val(id)?val(id).toUpperCase().split(/[,，\s]+/).filter(Boolean):undefined;
+        spec.aics={expectedInputGuard:val('aicsInput').toUpperCase()||undefined,
+            expectedOutputGuard:val('aicsOutput').toUpperCase()||undefined,
+            expectedAnswerTypes:values('aicsTypes'),expectedRouteActions:val('aicsActions')==='[]'?[]:values('aicsActions')};
+    }
     // evidence 控件只设置标准答案是否要求依据，知识正文由客服端执行时提供。
     if(val('weights')||val('category')||val('need')||val('ban')||$('evidence').checked){
         if(!val('need'))throw Error('使用 AI 评分时，请在「标准答案与评分要求」填写至少一项「必须行为」，例如明确告知合计金额为 284 元。');
@@ -216,7 +230,7 @@ const template={schemaVersion:'2.2',cases:[{external:'policy-001',q:'保修期�
 // 导出可重新导入的版本化模板，数组保留含逗号和换行的判据。
 function exportCases(items){
     if(!items.length)throw Error('先选择用例');
-    download('cases',{schemaVersion:'2.2',cases:items.map(({spec:s})=>({...s.context,q:s.question,profile:s.profile,tokens:s.must,avoid:s.forbid,criteria:s.criteria,weights:s.gold?.weights,need:s.gold?.required||[],ban:s.gold?.prohibited||[],category:s.gold?.category||'',evidence:String(!!s.gold?.requireEvidence)}))});
+    download('cases',{schemaVersion:'2.2',cases:items.map(({spec:s})=>({...s.context,q:s.question,profile:s.profile,tokens:s.must,avoid:s.forbid,aics:s.aics,criteria:s.criteria,weights:s.gold?.weights,need:s.gold?.required||[],ban:s.gold?.prohibited||[],category:s.gold?.category||'',evidence:String(!!s.gold?.requireEvidence)}))});
 }
 // 展示导入格式、原文和目标集合，完成检查前不写入题库。
 function imports(){
@@ -602,6 +616,15 @@ async function handle(a,k){
     case 'trial':{
         const t=report.detail.trials.find(t=>t.id===k),trace=t.result?.trace;
         // 只信任服务端复核过的部署，不以默认端口猜测候选位置。
+        if (trace?.source==='AICS') {
+            // 敏感内容不从汇总缓存读取，每次展开都由服务端复查授权。
+            const current=await api('trials/'+t.id+'/evidence');
+            return openDialog('客服单轮 · 证据核对',question(current.item)+
+                '<p>轮次 '+esc(trace.turnId)+' · '+esc(current.result?.reason)+'</p>'+
+                '<div class="answer">'+esc(current.result?.answer||'内容已隐藏或不在授权范围内')+'</div>'+
+                json({试次:t.id,断言:current.result?.checks,判分:current.result?.review}),
+                canWrite&&current.result?.verdict==='FAIL'?primary('issue','登记或查看问题',k):'');
+        }
         const location=trace?await api('duels/diagnostic?run='+arg+'&trial='+t.id):null;
         const dest=location?.available?`<a href="http://127.0.0.1:${Number(location.port)}/monitor.html?turn=${encodeURIComponent(location.turn)}&amp;attempt=${Number(location.attempt)}" rel="noreferrer" target="_blank">单轮诊断 ↗</a>`:
             '<p>没有可核验的当前部署，以下为原始证据。</p>';
@@ -755,6 +778,9 @@ function readCriteria() {
 function manifestPanel(p) {
     if(!p.environment?.agent)return '<p class="tip">环境未核验 · 仅供探索</p>';
     const m=JSON.parse(p.environment.agent);
+    if (m.protocol==='AICS-EVAL/1') return `<details class="contract"><summary>客服单轮评测 · ${esc(m.targetKey)} · ${esc(m.environment)}</summary>
+        <p>支持文本、守卫及路由动作。知识版本未锁定，不用于发布审批。</p>
+        ${table(['配置','冻结值'],Object.entries(m).map(([k,v])=>tr(esc(k),esc(typeof v==='object'?JSON.stringify(v):v))))}</details>`;
     return `<details class="contract"><summary>运行快照 · ${esc(m.model)} · ${esc(m.knowledgeVersion==='UNPINNED'?'知识版本未锁定':m.knowledgeVersion)}</summary>
         ${table(['配置','冻结值'],Object.entries({...m,policy:p.environment.policy,judge:p.environment.judge,binding:p.environment.binding}).map(([k,v])=>tr(esc(k),esc(v)||'—')))}</details>`;
 }

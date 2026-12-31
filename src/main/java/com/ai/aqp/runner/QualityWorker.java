@@ -107,7 +107,7 @@ public class QualityWorker {
     /** 响应成功后仅确认上一轮已经提交的编号，新批次逐条提交，失败后由 Agent 重投。 */
     @Scheduled(fixedDelay=2000)
     public void exchange(){
-        if(secret.length()<32 || primary.timeoutSeconds()==0) return;
+        if(primary.isAics() || secret.length()<32 || primary.timeoutSeconds()==0) return;
         try {
             var request=HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(4))
                     .header("X-Agent-Request","1").header("X-AQP-Channel",secret).header("Content-Type","application/json");

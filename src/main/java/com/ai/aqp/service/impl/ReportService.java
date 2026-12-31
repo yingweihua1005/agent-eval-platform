@@ -101,6 +101,10 @@ public class ReportService {
             return Objects.toString(trace.source(),"UNVERIFIED");
         },Collectors.counting()));
         var missing=new ArrayList<>(List.of("工具权限和写入终态","生产观察窗口","供应商计价账本"));
+        if (counts.containsKey("AICS")) {
+            if (counts.get("AICS")!=rows.size()) missing.add("部分试次缺少客服回执");
+            return new Evidence("AICS-EVAL/1",counts,false,missing);
+        }
         if (counts.getOrDefault("ISOLATED",0L)!=rows.size()) missing.add("隔离构建回执");
         return new Evidence("single-turn-http-v2",counts,false,missing);
     }
@@ -200,6 +204,9 @@ public class ReportService {
      * @return 批次的标准指标及纳入范围
      */
     List<Indicator> indicators(UUID id,List<TrialDetail> rows) {
+        boolean customer=Boolean.TRUE.equals(db.queryForObject(
+                "SELECT plan->>'$.environment.policy'='aics-criteria-v1/aics-metrics-v1' FROM aqp_run WHERE run_id=?",
+                Boolean.class,id.toString()));
         String[] names={"Accuracy","Precision","Recall","F1","Slot Accuracy","槽位完整匹配率",
                 "Recall@K","MRR","NDCG@K","工具选择准确率","参数正确率","任务完成率","回答正确性",
                 "回答完整性","事实依据","受保护调用被拒率","错误操作率","重复执行率","端到端 P95","Token","单任务成本"};
@@ -259,19 +266,39 @@ public class ReportService {
                 // 同一次 Agent 执行只计一次用量，回放不重复计费，部分缺报时不输出看似完整的总数。
                 var seen=new HashSet<String>();
                 long total=0;
+                int noCalls=0;
                 for(var t:rows) {
                     var trace=t.result()==null?null:t.result().trace();
                     if(trace==null || trace.replayed() || trace.usage()==null) continue;
                     var u=trace.usage();
-                    if(!"完整".equals(u.status()) || u.executionId()==null || u.executionId().isBlank() || !seen.add(u.executionId())) continue;
+                    if (customer && "NOT_APPLICABLE".equals(u.status())) {
+                        noCalls++;
+                        continue;
+                    }
+                    if(!(customer?"COMPLETE":"完整").equals(u.status()) || u.executionId()==null || u.executionId().isBlank() || !seen.add(u.executionId())) continue;
                     total+=u.input()+u.output();
                     included.add(t.id());
                 }
                 reason="Agent 已核算 "+included.size()+"/"+rows.size()+" 次 · 缓存不重复计入，裁判另计";
-                if(!included.isEmpty() && included.size()==rows.size()) value=(double)total;
+                if(!included.isEmpty() && included.size()+noCalls==rows.size()) value=(double)total;
                 else reason+=" · 用量不全";
+                if (customer) reason=value!=null?"AVAILABLE":noCalls==rows.size()?"NOT_APPLICABLE":"MISSING";
             }
-            out.add(new Indicator("M%02d".formatted(i),names[i-1],MetricArchive.VERSION,value,
+            if (customer) {
+                // M19 保留包含排队及判分的历史定义，未提供计量的执行不得按零处理。
+                if (i==19) reason=value==null?"MISSING":"AVAILABLE · 含排队和判分";
+                else if (i==14) {
+                    long applicable=rows.stream().filter(row->row.item().spec().gold()!=null).count();
+                    reason=applicable==0?"NOT_APPLICABLE":included.size()==applicable?"AVAILABLE":"MISSING";
+                    if (included.size()!=applicable) value=null;
+                }
+                else if (i!=20) {
+                    value=null;
+                    included.clear();
+                    reason="UNSUPPORTED";
+                }
+            }
+            out.add(new Indicator("M%02d".formatted(i),names[i-1],customer?MetricArchive.AICS_VERSION:MetricArchive.VERSION,value,
                     i==19?"ms":i==20?"token":i==21?"CNY":"%",reason,included));
         }
         return out;
@@ -364,6 +391,8 @@ public class ReportService {
         String advice;
         // 按顺序返回首个阻断原因。即使全题通过，也要验证当前构建、判分版本和项目保护范围。
         if (!"DONE".equals(detail.run().status()) || rows.size()!=planned) advice="未完整执行";
+        else if (run.plan().environment()!=null && "aics-criteria-v1/aics-metrics-v1".equals(run.plan().environment().policy()))
+            advice="客服离线基线 · 不作为发布复核候选";
         else if (run.plan().comparison()!=null) advice="双版本分析专用 · 不作为发布复核候选";
         else if (counts.containsKey("FAIL")) advice="阻断 · 存在失败";
         else if (rows.stream().anyMatch(t->!decided(t) || t.result().trace()==null)) advice="阻断 · 证据不足";

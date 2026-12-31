@@ -29,6 +29,9 @@ public class CaseValidator {
      * @throws com.ai.aqp.exception.EvaluationException 结构化断言配置无效、金标行为冲突或必含词与禁用词重叠时
      */
     public void checkRules(CaseSpec spec) {
+        if (spec.aics()!=null) {
+            com.ai.aqp.grader.AicsGrader.validate(spec,1);
+        }
         com.ai.aqp.grader.AssertionEngine.validate(spec);
         if (spec.gold() != null && !Collections.disjoint(spec.gold().required(), spec.gold().prohibited())) {
             throw invalid("同一行为不能既要求又禁止");

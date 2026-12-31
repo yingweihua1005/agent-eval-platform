@@ -59,6 +59,10 @@ public class RunPlanner {
      * @return 包含裁判配置的执行环境快照
      */
     public RunPlan.Environment environment(String manifest) {
+        if (aics()) {
+            return new RunPlan.Environment(manifest, agent.binding(judge.url()),
+                    "aics-criteria-v1/aics-metrics-v1", judgeVersion());
+        }
         return new RunPlan.Environment(manifest,agent.binding(judge.url()),
                 "criteria-v4/metrics-"+com.ai.aqp.service.impl.MetricArchive.VERSION,judgeVersion());
     }
@@ -73,6 +77,8 @@ public class RunPlanner {
     public String judgeVersion() {
         if(!judge.ready())return "";
         var p=policies.current();
+        if (aics() && (!agent.aics().judgeAllowed(judge.url()) || p.version()<=0
+                || p.dimensions().isEmpty() || !Set.of("relevance","compliant").containsAll(p.dimensions()))) return "";
         return p.enabled() && judge.ready() && p.model().equals(judge.model())?"gold-v4/"+p.version()+"/"+p.model():"";
     }
     @org.springframework.beans.factory.annotation.Autowired
@@ -101,6 +107,20 @@ public class RunPlanner {
      * @return 已核验的冻结版本
      */
     public com.ai.aqp.dto.Duel.Version verified(UUID id) { return frozenTargets.checked(id); }
+
+    /** @return 部署是否绑定单一客服目标 */
+    public boolean aics() {
+        return agent != null && agent.isAics();
+    }
+
+    /** 原有审批工作流是行为金标准入的唯一来源。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.ai.aqp.repository.StandardRepository approvedStandards;
+
+    /** @return 当前部署的客服证据核验器，旧目标拒绝跨协议访问 */
+    public com.ai.aqp.client.AicsClient customer() {
+        return agent.aics();
+    }
 
     private final CaseValidator validator;
     private final SuiteSnapshotRepository snapshots;
@@ -147,6 +167,18 @@ public class RunPlanner {
      */
     public RunPreview preview(RunRequest input, Function<UUID, RunDetail> loadParent, RunTarget branch,
                               RunPlan.Environment frozen,RunPlan.Arm arm) {
+        if (aics() && arm != null) throw invalid("客服协议未开放双版本实验");
+        for (int i = 0; i < input.items().size(); i++) {
+            var spec = input.items().get(i).spec();
+            if (aics()) {
+                com.ai.aqp.grader.AicsGrader.validate(spec, i + 1);
+                if (spec.gold()!=null && (input.items().get(i).caseId()==null
+                        || !approvedStandards.approved(input.items().get(i),false)))
+                    throw invalid("第"+(i+1)+"题：行为金标需先保存并审核通过");
+            } else if (spec.aics() != null) {
+                throw invalid("旧协议不能执行客服断言");
+            }
+        }
         int total = input.items().size() * input.repeats();
         if (input.snapshotId() != null && !snapshots.find(input.snapshotId())
                 .orElseThrow(EvaluationException::missing).items().equals(input.items())) {
@@ -181,6 +213,9 @@ public class RunPlanner {
         var plan = new RunPlan(target.build(), target.agentPort(), gold ? judgeVersion() : target.grader(), input,branch==null?environment():frozen,arm);
         if(agent!=null && (plan.environment()==null || plan.environment().agent().isBlank()))
             throw conflict("目标未提供有效签名，请先检查连接");
+        if (aics() && input.parentId()!=null
+                && !Objects.equals(plan.environment(),loadParent.apply(input.parentId()).run().plan().environment()))
+            throw conflict("客服目标版本已变化，不能同版复现");
         return new RunPreview(plan, PlanCodec.digest(plan), total);
     }
 

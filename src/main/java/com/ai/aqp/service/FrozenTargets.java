@@ -31,6 +31,11 @@ public class FrozenTargets {
      */
     public static JsonNode profile(String raw) {
         var m=PlanCodec.decode(raw,JsonNode.class);
+        if (com.ai.aqp.codec.EvaluationWire.PROTOCOL.equals(m.path("protocol").asText())) {
+            if (!m.path("build").asText().matches("[0-9a-f]{64}") || !m.path("capabilities").isArray()
+                    || !m.path("limits").isObject()) throw conflict("客服清单不完整");
+            return m;
+        }
         if(!"execution-profile-v2".equals(m.path("profileProtocol").asText()) ||
                 !"main-prompt-v1".equals(m.path("promptProtocol").asText()) ||
                 !m.hasNonNull("maxTasks") || !m.hasNonNull("taskTimeout") ||

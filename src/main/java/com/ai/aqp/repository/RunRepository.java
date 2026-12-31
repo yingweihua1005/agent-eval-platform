@@ -190,7 +190,7 @@ public class RunRepository extends BaseRepository<EvaluationRun> {
      * @param id 评测批次编号
      */
     public void start(String id) {
-        db.update("UPDATE aqp_run SET status='RUNNING' WHERE run_id=?", id);
+        db.update("UPDATE aqp_run SET status='RUNNING',eval_block_reason=NULL,eval_blocked_at=NULL WHERE run_id=?", id);
     }
 
     /**

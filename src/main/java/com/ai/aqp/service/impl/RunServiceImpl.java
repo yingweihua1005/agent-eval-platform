@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunServiceImpl implements RunService {
 
     private final RunPlanner planner;
+    private final com.ai.aqp.codec.AicsArchive archive;
     private final org.springframework.jdbc.core.JdbcTemplate db;
 
     /**
@@ -219,7 +220,26 @@ public class RunServiceImpl implements RunService {
      */
     @Override
     public TrialDetail evidence(UUID id) {
-        return trials.find(id).orElseThrow(EvaluationException::missing);
+        var detail=trials.find(id).orElseThrow(EvaluationException::missing);
+        var result=detail.result();
+        if (result==null || result.trace()==null || !"AICS".equals(result.trace().source())) return detail;
+        // 明细按次复核部署、授权和原件。离线时仍可查非敏感统计。
+        var rows=db.queryForList("""
+            SELECT t.run_id,a.reply FROM aqp_execution_attempt a JOIN aqp_trial t USING(trial_id)
+            WHERE a.kind='RUN' AND a.trial_id=? AND a.reply IS NOT NULL AND a.proof_until>UTC_TIMESTAMP(3)
+            """,id.toString());
+        if (rows.size()!=1 || !planner.aics()) return detail;
+        String run=rows.getFirst().get("run_id").toString();
+        var branch=runs.branch(run);
+        var client=planner.customer();
+        if (!client.manifest().equals(branch.environment().agent())) return detail;
+        var reply=archive.open(id.toString(),rows.getFirst().get("reply").toString());
+        client.facts(new com.ai.aqp.service.ExecutionService.Task(
+                new com.ai.aqp.service.ExecutionService.ExecutionId(run,id.toString()),detail.item().spec(),branch),reply);
+        if (!com.ai.aqp.grader.AicsGrader.safe(reply.answer())) return detail;
+        var visible=new com.ai.aqp.dto.TrialResult(result.verdict(),result.reason(),reply.answer(),
+                result.trace(),result.checks(),result.review(),result.assessment());
+        return new TrialDetail(detail.id(),detail.position(),detail.item(),detail.status(),detail.elapsedMs(),visible);
     }
 
     /**
