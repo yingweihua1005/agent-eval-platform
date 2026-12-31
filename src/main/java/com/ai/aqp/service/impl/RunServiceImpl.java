@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunServiceImpl implements RunService {
 
     private final RunPlanner planner;
+    private final com.ai.aqp.repository.AicsBindingRepository bindings;
 
     /**
      * 展示阻塞原因、连续等待上限和交付观测。
@@ -88,6 +89,7 @@ public class RunServiceImpl implements RunService {
      */
     void validateScope(RunRequest request, boolean lock) {
         if (lock) project.lock();
+        if (request.parentId()!=null && planner.aics()) bindings.requireLiveSources(request);
         checkLimits(request.items().size()*request.repeats(),request.parentId());
         String kind = standards.kind(request.snapshotId());
         if (request.selection()!=null && java.util.Set.of("BASE_CASE","BAD_CASE","FULL_REGRESSION").contains(request.selection())) {

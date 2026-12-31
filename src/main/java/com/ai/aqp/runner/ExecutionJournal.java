@@ -151,10 +151,10 @@ public class ExecutionJournal {
                 // 恢复者再次失权只给本地终结宽限，原恢复截止不变。未发题不得获得额外预算。
                 db.update("""
                     UPDATE aqp_execution_attempt SET owner_key=?,owner_version=owner_version+1,
-                    deadline=IF(stage='CLAIMED' AND execution_deadline>NOW(3),execution_deadline,
+                    deadline=IF(? AND execution_deadline>NOW(3),execution_deadline,
                         TIMESTAMPADD(SECOND,30,NOW(3))),
                     lease_until=LEAST(deadline,TIMESTAMPADD(SECOND,15,NOW(3))) WHERE id=?
-                    """,owner,entry.getKey());
+                    """,owner,AicsRecovery.keepExecutionDeadline(stage),entry.getKey());
                 if ("LOOKUP".equals(stage) && !reconcile(prior)) stage="RECONCILING";
                 return Optional.of(new Work(owner,prior.task(),prior.kind(),stage,prior.reply()));
             }
@@ -204,18 +204,17 @@ public class ExecutionJournal {
             """,Integer.class,id)>0)throw conflict("存在进行中或待核实的调用，请先在运行保障中核账");
         var detail=trials.find(trial).orElseThrow();
         var r=detail.result();
-        if(r==null || r.trace()==null || (r.answer()==null && !"AICS".equals(r.trace().source())))throw invalid("缺少原答或执行证据");
+        var task=new Task(new ExecutionId(rows.getFirst(),id),detail.item().spec(),runs.branch(rows.getFirst()));
+        if (aics(task)!=planner.aics()) throw conflict("协议不匹配");
         // V15 起优先使用评分前的原始证据。旧数据只允许沿用原记录已确认的判据。
         var saved=db.queryForList("""
             SELECT reply FROM aqp_execution_attempt WHERE kind='RUN' AND trial_id=? AND reply IS NOT NULL
               AND (execution_deadline IS NULL OR proof_until>UTC_TIMESTAMP(3))
               AND (problem IS NULL OR problem LIKE 'JUDGE%' OR problem='SCORING')
             """,String.class,id);
+        if (!AicsRecovery.hasSource(aics(task),r,!saved.isEmpty())) throw invalid("缺少有效原答或执行证据");
         if(saved.isEmpty() && r.checks().isEmpty() && r.review()==null && r.assessment()==null)
             throw invalid("原答归属未核实或缺少判据");
-        var task=new Task(new ExecutionId(rows.getFirst(),id),detail.item().spec(),runs.branch(rows.getFirst()));
-        if (aics(task)!=planner.aics()) throw conflict("协议不匹配");
-        if (aics(task) && saved.isEmpty()) throw invalid("客服原件缺失或已过期");
         var reply=saved.isEmpty()?new AgentReply(r.answer(),r.trace(),null,true,r.review()==null?"":r.review().evidence()):
                 aics(task)?archive.open(id,saved.getFirst()):PlanCodec.decode(saved.getFirst(),AgentReply.class);
         if(!reply.verified() || reply.error()!=null)throw invalid("原答归属未核实");
@@ -281,6 +280,7 @@ public class ExecutionJournal {
         if(!judge){
             var item=trials.find(UUID.fromString(w.task().id().trialId())).orElseThrow().item();
             if(item.caseId()!=null && standards.expired(item,true))return -2;
+            if (aics(w.task()) && !bindings.replayAllowed(w.task())) return -2;
         }
         int changed=db.update(judge?"""
             UPDATE aqp_execution_attempt SET stage='JUDGING',judge_at=NOW(3)

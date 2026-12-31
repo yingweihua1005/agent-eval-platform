@@ -20,6 +20,18 @@ class AicsBindingRepositoryTest {
         assertFalse(AicsBindingRepository.matches(ref,ref.deepCopy()));
     }
 
+    /** 只对本次选择的来源判断重放期限，空选择代表整批。 */
+    @Test
+    void expiredParent() {
+        var first=java.util.UUID.randomUUID();
+        var second=java.util.UUID.randomUUID();
+        var stale=java.util.Set.of(first.toString());
+        assertTrue(AicsBindingRepository.expiredSource(java.util.List.of(),stale));
+        assertTrue(AicsBindingRepository.expiredSource(java.util.List.of(first,second),stale));
+        assertFalse(AicsBindingRepository.expiredSource(java.util.List.of(second),stale));
+        assertFalse(AicsBindingRepository.expiredSource(java.util.List.of(),java.util.Set.of()));
+    }
+
     /** 客服全量回归也不能提名旧门禁。 */
     @Test
     void customerRunIsIsolated() {

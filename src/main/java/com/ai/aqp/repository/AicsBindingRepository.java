@@ -15,6 +15,51 @@ import static com.ai.aqp.exception.EvaluationException.conflict;
 @RequiredArgsConstructor
 public class AicsBindingRepository {
     private final JdbcTemplate db;
+    /** 备份恢复、清理延迟也必须按原始到期时间处理。 */
+    private static final String LIVE_SOURCE="""
+            b.verification_state='VERIFIED' AND b.acceptance='ACCEPTED' AND b.execution_ref IS NOT NULL
+            AND b.expires_at>UTC_TIMESTAMP(3) AND a.proof_until>UTC_TIMESTAMP(3) AND a.reply IS NOT NULL
+            AND a.finished_at IS NOT NULL AND (a.stage<>'VERIFY' OR a.checked_by IS NOT NULL)
+            """;
+
+    /**
+     * 按原始试次选择拒绝过期、缺绑定和缺原件的重放。
+     * @param sources 指定来源，空表示整批
+     * @param stale 不可使用的试次编号
+     * @return 是否命中失效来源
+     */
+    static boolean expiredSource(java.util.List<java.util.UUID> sources,java.util.Set<String> stale) {
+        return sources.isEmpty()?!stale.isEmpty():sources.stream().map(java.util.UUID::toString).anyMatch(stale::contains);
+    }
+
+    /**
+     * 预检与正式提交都重新检查所选集合，不能依赖清理作业是否执行。
+     * @param request 已指定父批次的重跑请求
+     * @throws com.ai.aqp.exception.EvaluationException 选中失效来源
+     */
+    public void requireLiveSources(com.ai.aqp.dto.RunRequest request) {
+        var stale=db.queryForList("""
+            SELECT t.trial_id FROM aqp_trial t WHERE t.run_id=? AND NOT EXISTS(
+                SELECT 1 FROM aqp_agent_binding b JOIN aqp_execution_attempt a ON a.trial_id=b.trial_id AND a.kind='RUN'
+                WHERE b.trial_id=t.trial_id AND b.run_id=t.run_id AND
+            """+LIVE_SOURCE+")",String.class,request.parentId().toString());
+        if (expiredSource(request.sourceTrials(),new java.util.HashSet<>(stale)))
+            throw conflict("选中来源缺少有效绑定或原件、已过期或待核账，禁止重放");
+    }
+
+    /**
+     * 队列等待期间原件可能过期，派发事务按直接父试次再次验证。
+     * @param task 当前待派发试次
+     * @return 无父批次，或父试次仍符合重放要求
+     */
+    public boolean replayAllowed(Task task) {
+        return db.queryForObject("""
+            SELECT COUNT(*) FROM aqp_run r WHERE r.run_id=? AND (r.parent_id IS NULL OR EXISTS(
+                SELECT 1 FROM aqp_lineage l JOIN aqp_agent_binding b ON b.trial_id=l.parent_trial
+                JOIN aqp_execution_attempt a ON a.trial_id=b.trial_id AND a.kind='RUN'
+                WHERE l.trial_id=? AND b.run_id=r.parent_id AND
+            """+LIVE_SOURCE+"))",Integer.class,task.id().runId(),task.id().trialId())==1;
+    }
     /** 仅当前首次运行的有效持有者可追加事实。 */
     private static final String OWNER="""
              WHERE a.owner_key=? AND a.kind='RUN' AND a.finished_at IS NULL

@@ -147,11 +147,27 @@ public class TrialExecutor {
             fail(w,reply,"JUDGING".equals(w.stage())?"JUDGE_UNKNOWN":"AGENT_UNKNOWN","接管中断，须人工核账");
             return;
         }
+        if ("ANSWERED_EXPIRED".equals(w.stage())) {
+            // 即使原端口已撤下也能本地收口。只保留原始 RUN，后续由人工授权重判。
+            fail(w,null,"JUDGE_BUDGET_EXPIRED","原答已保存，执行时限已过，未调用裁判");
+            return;
+        }
         if ("EXPIRED".equals(w.stage()) || !planner.aics()) {
             fail(w,null,"PREFLIGHT","执行资格已过期或部署协议已变更");
             return;
         }
-        var endpoint=fleet.client(b.port());
+        com.ai.aqp.client.AskSseClient endpoint;
+        try {
+            endpoint=fleet.client("REGRADE".equals(w.kind())?planner.target().agentPort():b.port());
+        } catch (com.ai.aqp.exception.EvaluationException unavailable) {
+            String problem=switch (w.stage()) {
+                case "LOOKUP" -> "AGENT_UNKNOWN";
+                case "ANSWERED" -> "SCORING";
+                default -> "PREFLIGHT";
+            };
+            fail(w,null,problem,"目标端口已撤下，停止本次执行");
+            return;
+        }
         var client=endpoint.aics();
         boolean first="CLAIMED".equals(w.stage());
         if (first || "ANSWERED".equals(w.stage())) {
@@ -178,6 +194,10 @@ public class TrialExecutor {
         if (first || "LOOKUP".equals(w.stage())) {
             int timeout=first?endpoint.timeoutSeconds():25;
             int budget=first?journal.dispatch(w,false):26;
+            if (budget==-2) {
+                fail(w,null,"PREFLIGHT","题目或来源原件已失效，未发起问答");
+                return;
+            }
             if (budget<=1 || timeout<=0) {
                 fail(w,null,"AGENT_LIMIT","提交资格不足");
                 return;
