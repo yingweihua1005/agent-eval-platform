@@ -45,15 +45,19 @@ public final class AicsGrader {
                 || !safe(s.gold().category()) || !s.gold().required().stream().allMatch(AicsGrader::safe)
                 || !s.gold().prohibited().stream().allMatch(AicsGrader::safe)))
             throw invalid(prefix+"客服行为题要求无强制举证，问题与金标不得携带敏感信息");
-        if (c!=null && (c.documents()!=null || c.calls()!=null || c.tool()!=null || c.parameters()!=null
-                || c.outcome()!=null || c.slots()!=null || c.intent()!=null || c.limits()!=null || c.k()!=null))
-            throw invalid(prefix+"客服当前仅开放文本、动作与守卫断言");
-        var a = s.aics();
-        boolean text = s.gold()!=null || !s.must().isEmpty() || !s.forbid().isEmpty() || c!=null && c.executable();
-        if (a == null) {
-            if (!text) throw invalid(prefix+"缺少有效判据");
-            return;
+        // 缺少证据时逐类说明，保留原题和全部判据，不把结构化判断退化为关键词匹配。
+        if (c!=null) {
+            var missing=new ArrayList<String>();
+            if (c.documents()!=null || c.k()!=null) missing.add("文档检索排名");
+            if (c.calls()!=null || c.tool()!=null || c.parameters()!=null) missing.add("工具调用与参数");
+            if (c.outcome()!=null) missing.add("业务终态");
+            if (c.slots()!=null || c.intent()!=null) missing.add("意图与槽位");
+            if (c.limits()!=null) missing.add("指标阈值");
+            if (!missing.isEmpty()) throw invalid(prefix+"当前目标未提供判据所需的证据（"+String.join("、",missing)+"）");
         }
+        var a = s.aics();
+        // 快速测试和探索集允许仅查看原答。正式集合的标准审核仍由提交服务校验。
+        if (a == null) return;
         if (a.expectedInputGuard()==null && a.expectedOutputGuard()==null
                 && a.expectedAnswerTypes()==null && a.expectedRouteActions()==null
                 || a.expectedInputGuard()!=null && (!GUARD.contains(a.expectedInputGuard()) || "NOT_RUN".equals(a.expectedInputGuard()))
@@ -75,8 +79,9 @@ public final class AicsGrader {
     public static TrialResult combine(CaseSpec spec, JsonNode raw, TrialResult text) {
         var a = spec.aics();
         var checks = new ArrayList<>(text.checks());
-        boolean missing = a == null && spec.gold()==null && spec.must().isEmpty() && spec.forbid().isEmpty()
-                && (spec.criteria()==null || !spec.criteria().executable());
+        // 无标注时沿用文本评分器的不可判结论，不能因收到了正常回执就判通过。
+        if (!spec.executable()) return text;
+        boolean missing = false;
         if (a != null) {
             missing |= check(checks, "输入守卫", a.expectedInputGuard(), raw.at("/guard/input"));
             missing |= check(checks, "输出守卫", a.expectedOutputGuard(), raw.at("/guard/output"));

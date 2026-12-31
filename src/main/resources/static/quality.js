@@ -327,7 +327,7 @@ function drawInbox(){
         ${reviewHtml(r)}<div class="meta"><b>${row.confirmedCause?'已确认根因':'裁判建议'} · ${esc(causes[row.confirmedCause||r?.cause]||'暂无')}</b>
         <p>${esc(row.confirmedReason||r?.rationale||'等待判分')}</p></div>
         <div class="actions">${runId?`<a href="#run/${runId}">加入用例后试跑${esc(names[row.verification])} · 查看与再验证 →</a> <a href="#issues/${encodeURIComponent(s.turnId)}">跟踪审核与回归 →</a>`:isBad(row)?'<button class="primary" id="promoteOnline">确认根因并转标准答案 →</button>':''}
-        ${status==='ERROR'?'<button id="retryReview">重新判分</button>':''}<a target="_blank" rel="noreferrer" href="${href}">查看单轮诊断 ↗</a></div>`;
+        ${status==='ERROR'?'<button id="retryReview">重新判分</button>':''}${dashboard.health.exchange?`<a target="_blank" rel="noreferrer" href="${href}">查看单轮诊断 ↗</a>`:''}</div>`;
     if(!target.editable){for(const b of $('sampleDetail').querySelectorAll('button'))b.hidden=true;return;}
     if($('promoteOnline'))$('promoteOnline').onclick=()=>openPromotion('online',s.turnId,s.question,s.answer,r,r?.rationale);
     if($('retryReview'))$('retryReview').disabled=!dashboard.health.exchange;

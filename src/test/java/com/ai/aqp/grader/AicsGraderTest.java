@@ -9,6 +9,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 判据纯函数测试，只验证分类与兼容性，不作为真实执行证明。 */
 class AicsGraderTest {
+    /** 工作台允许不填判据仅查看答复，不能把收到答复统计为通过，也不应拦截预检。 */
+    @Test
+    void explorationKeepsUnknown() {
+        var spec=new CaseSpec("如何咨询售后",List.of(),List.of());
+        assertDoesNotThrow(()->AicsGrader.validate(spec,1));
+        var text=new AnswerTextGrader().grade(spec,"请联系平台客服",null);
+        var facts=new ObjectMapper().createObjectNode().put("answerType","NORMAL");
+        assertEquals("UNKNOWN",AicsGrader.combine(spec,facts,text).verdict());
+    }
+
     /** 同一 NORMAL 形式既可追问也可直接回答，缺动作不可推定通过。 */
     @Test
     void actionsAreIndependentOfAnswerType() {

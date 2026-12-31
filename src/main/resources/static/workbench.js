@@ -223,15 +223,17 @@ async function run(items, parent=null, repeats=Number($('repeats').value),source
 }
 
 // 将上报的回答、规则检查、模型评审和诊断定位信息放在同一单次执行下。
-function renderResult(t) {
+function renderResult(t,inspected=false) {
     const {spec}=t.item;
     const r=t.result;
     const trace=r?.trace;
     const port=detail.run.plan.agentPort;
-    const canLocate=target.agentPort===port && target.build===detail.run.plan.build;
+    const canLocate=trace?.receipt && target.agentPort===port && target.build===detail.run.plan.build;
     return `<div class="line"><b>${esc(spec.question)}</b>${badge(statusOf(t))}</div>
-        ${r ? `<p class="answer">${esc(r.answer ?? r.reason)}</p>${r.answer?esc(r.reason):''}` : '<p class="meta">尚无回答</p>'}
-        ${(r?.checks||[]).map(c=>`<div class="check">${badge(c.passed?'PASS':'FAIL')}${c.required?'必含':'禁用'}「${esc(c.word)}」 · ${c.offset>=0?'命中':'未出现'}</div>`).join('')}
+        ${r ? `<p class="answer">${esc(r.answer ?? (trace?(inspected?'原答已隐藏或不在授权范围内':'原答未展示，请查看执行详情'):r.reason))}</p>${r.answer||trace?esc(r.reason):''}` : '<p class="meta">尚无回答</p>'}
+        ${(r?.checks||[]).map(c=>`<div class="check">${badge(c.passed?'PASS':'FAIL')}${!c.type||c.type==='LITERAL'?
+            (c.required?'必含':'禁用')+'「'+esc(c.word)+'」 · '+(c.offset>=0?'命中':'未出现'):
+            esc(c.word)+' · '+esc(c.detail)}</div>`).join('')}
         ${reviewHtml(r?.review,spec.gold)}
         <div class="meta sub">执行 ${short(t.id)} · ${t.elapsedMs==null?'未计时':t.elapsedMs+' ms'}
         ${trace?' · 第 '+trace.attemptNo+' 次尝试':''}</div>
@@ -278,6 +280,8 @@ function renderReport() {
     const shown=trials.find(t=>t.id===selectedTrial)||returned.at(-1)||trials[0];
     $('outputTitle').textContent=trials.length>1?'执行结果 · 第 '+shown.position+' 项':'执行结果';
     $('answer').innerHTML=renderResult(shown);
+    // 汇总结果不含受控原答。只对当前选中的已完成试次取证，不把正文写回批次或导出数据。
+    if(!active && shown.result?.trace && shown.result.answer==null)showAnswer(shown);
     renderOrigin();
     step(active?1:2);
     if (!active && !selectedTrial) $('answer').scrollTop=0;
@@ -295,6 +299,20 @@ function renderReport() {
     $('filter').onchange=()=>{filter=$('filter').value;drawRows();};
     drawRows();
     updateButtons();
+}
+
+// 只更新仍在展示的原节点，避免切题、切页或登录过期后迟到的证据覆盖其他试次。
+async function showAnswer(trial){
+    const answer=$('answer').querySelector('.answer');
+    const seq=generation;
+    answer.textContent='正在核对原答…';
+    try{
+        const row=await api('trials/'+trial.id+'/evidence');
+        if(seq===generation && answer.isConnected && row.id===trial.id)
+            answer.textContent=row.result?.answer||'原答已隐藏或不在授权范围内';
+    }catch(e){
+        if(seq===generation && answer.isConnected)answer.textContent='暂时无法读取原答 · '+e.message;
+    }
 }
 
 // 按筛选条件重绘单次执行列表，点击后使用单次执行编号读取详情。
@@ -397,7 +415,7 @@ async function showEvidence(id) {
         const t=await api('trials/'+id+'/evidence');
         if (id!==evidenceId || !$('details').open || !detail.trials.some(row=>row.id===t.id)) return;
         const trace=t.result?.trace;
-        $('evidence').innerHTML=`${renderResult(t)}<div class="meta sub">批次 ${esc(detail.run.id)}<br>
+        $('evidence').innerHTML=`${renderResult(t,true)}<div class="meta sub">批次 ${esc(detail.run.id)}<br>
             执行 ${esc(t.id)}<br>用例 ${esc(t.item.caseId||'临时题')} · 修订 ${t.item.revision}<br>
             构建 ${esc(detail.run.plan.build)} · ${esc(detail.run.plan.grader)}<br>
             ${trace?`轮次 ${esc(trace.turnId)} · 尝试 ${trace.attemptNo} · ${trace.replayed?'回放':'新执行'}`:'未取得轮次标识'}</div>`;
