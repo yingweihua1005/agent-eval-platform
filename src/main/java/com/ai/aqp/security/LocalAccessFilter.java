@@ -23,6 +23,8 @@ public class LocalAccessFilter extends OncePerRequestFilter {
      * @return 此路径是否适用于客服部署
      */
     static boolean customerRoute(String path,boolean read) {
+        if (path.matches("/aqp/v1/workflow/trials/[^/]+/business.*")
+                || path.contains("/issues/") && path.endsWith("/verify")) return false;
         if (path.equals(API+"duels") || path.equals(API+"quality")) return read;
         if (path.startsWith(API+"duels/")) return path.equals(API+"duels/targets") || path.startsWith(API+"duels/targets/");
         return !path.startsWith(API+"quality/") && !path.startsWith(API+"business/")

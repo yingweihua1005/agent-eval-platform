@@ -28,6 +28,7 @@ import org.springframework.stereotype.Repository;
 public class TrialRepository extends BaseRepository<EvaluationTrial> {
 
     private final EvaluationTrialMapper mapper;
+    private final RunRepository runs;
     private final JdbcTemplate db;
 
     /**
@@ -83,7 +84,7 @@ public class TrialRepository extends BaseRepository<EvaluationTrial> {
      * @return 指定试次，未找到时为空
      */
     public Optional<TrialDetail> find(UUID id) {
-        return Optional.ofNullable(getById(id.toString())).map(this::detail);
+        return Optional.ofNullable(getById(id.toString())).filter(row -> runs.visible(row.getRunId())).map(this::detail);
     }
 
     /**

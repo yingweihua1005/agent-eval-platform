@@ -32,7 +32,7 @@ public class ExecutionServiceImpl implements ExecutionService {
     @Override
     @Transactional
     public Optional<Task> claim() {
-        return runs.lockNext(planner.target(), planner.judgeVersion(),planner.workerKey()).flatMap(runId -> trials.lockNext(runId).map(trial -> {
+        return runs.lockNext(planner.target(), planner.judgeVersion(),planner.workerKey()).filter(runs::capacity).flatMap(runId -> trials.lockNext(runId).map(trial -> {
             runs.start(runId);
             trials.start(trial.id());
             return new Task(new ExecutionId(runId, trial.id()), trial.item().spec(),runs.branch(runId));

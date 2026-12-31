@@ -17,6 +17,7 @@ public class ScoringController {
     private final JudgePolicies policies;
     private final JudgeProperties settings;
     private final JdbcTemplate db;
+    private final com.ai.aqp.repository.RunRepository runs;
 
     /** 以原答为单位比较裁判和最新独立人工结论；一版多次重判只取最后一次计入一致率。
      * @return 配置历史、同版重复稳定性和跨版本变化
@@ -24,10 +25,14 @@ public class ScoringController {
     @GetMapping("/scoring")
     public Map<String,Object> scoring(){
         var rows=db.queryForList("""
-            WITH grades AS (
+            WITH all_grades AS (
                 SELECT 'TRIAL' kind,trial_id source_id,0 seq,result->'$.review' payload FROM aqp_trial WHERE result->'$.review' IS NOT NULL
                 UNION ALL SELECT 'TRIAL',trial_id,id,result->'$.review' FROM aqp_regrade
                 UNION ALL SELECT 'ONLINE',turn_id,0,review FROM aqp_sample WHERE review IS NOT NULL
+            ), grades AS (
+                SELECT * FROM all_grades g WHERE (g.kind='ONLINE' AND NOT ?)
+                OR (g.kind='TRIAL' AND EXISTS (SELECT 1 FROM aqp_trial t JOIN aqp_run r USING(run_id)
+                    WHERE t.trial_id=g.source_id AND (COALESCE(r.plan->>'$.environment.policy','')='aics-criteria-v1/aics-metrics-v1')=?))
             ), scored AS (
                 SELECT kind,source_id,seq,COALESCE(NULLIF(payload->>'$.policyVersion','null'),'0') ver,
                     payload->>'$.model' model_name,payload->>'$.verdict' verdict FROM grades
@@ -49,9 +54,9 @@ public class ScoringController {
                 SUM(times>1) repeated,SUM(times>1 AND low_vote=high_vote) stable_count,
                 COUNT(previous_vote) compared,SUM(IF(previous_vote<>verdict,1,0)) changed_count
             FROM paired GROUP BY ver,model_name ORDER BY CAST(ver AS UNSIGNED) DESC
-            """);
+            """,runs.customerMode(),runs.customerMode());
         return Map.of("policy",policies.current(),"availableModel",settings.model(),"ready",policies.ready(),"comparison",rows,
-            "history",db.queryForList("SELECT version,config,actor,created_at FROM aqp_judge_policy ORDER BY version DESC"));
+            "history",policies.history());
     }
 
     /** 发布新的判分配置，历史评分保留原版本。

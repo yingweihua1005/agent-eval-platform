@@ -44,6 +44,7 @@ public class RunServiceImpl implements RunService {
      */
     @Override
     public java.util.Map<String,Object> queue(UUID id) {
+        if (!runs.visible(id.toString())) throw EvaluationException.missing();
         var rows=db.queryForList("""
             SELECT eval_block_reason AS reason,
                    CASE WHEN eval_block_reason='DAILY_BUDGET' THEN TIMESTAMPDIFF(SECOND,NOW(),CURRENT_DATE+INTERVAL 1 DAY)
@@ -271,6 +272,7 @@ public class RunServiceImpl implements RunService {
     @Override
     @Transactional
     public void cancel(UUID id) {
+        if (!runs.visible(id.toString())) throw EvaluationException.missing();
         for(String runId:runs.cancellationScope(id.toString())) cancelOne(runId);
     }
 

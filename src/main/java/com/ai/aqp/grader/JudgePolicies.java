@@ -20,6 +20,17 @@ public class JudgePolicies {
     private final JdbcTemplate db;
     private final ProjectRepository project;
     private final JudgeProperties settings;
+    @Value("${AQP_AGENT_PROTOCOL:agent-learning}") private String protocol;
+
+    /** @return 当前部署对应的固定策略表名，禁止调用方指定表名 */
+    private String policyTable() {
+        return com.ai.aqp.codec.EvaluationWire.PROTOCOL.equals(protocol) ? "aqp_aics_judge_policy" : "aqp_judge_policy";
+    }
+
+    /** @return 当前协议的策略历史，旧版策略不参与客服判分 */
+    public List<Map<String,Object>> history() {
+        return db.queryForList("SELECT version,config,actor,created_at FROM "+policyTable()+" ORDER BY version DESC");
+    }
     @Value("${AQP_JUDGE_SECONDS:40}") private int seconds;
 
     /** 每次评分使用同一版提示词和规则。配置版本也是提示词版本。
@@ -40,7 +51,16 @@ public class JudgePolicies {
     /** 仅在首次升级创建默认快照。并发启动时使用先写入的版本。 */
     @jakarta.annotation.PostConstruct
     void initialize(){
-        if(db.queryForObject("SELECT COUNT(*) FROM aqp_judge_policy",Integer.class)>0)return;
+        if(db.queryForObject("SELECT COUNT(*) FROM "+policyTable(),Integer.class)>0)return;
+        if (com.ai.aqp.codec.EvaluationWire.PROTOCOL.equals(protocol)) {
+            // 外发仍需单独批准地址。正文不外发，忠实度无依据，不能作为最低分维度。
+            var first=new Policy(1,"客服单轮行为裁判",settings.model(),ModelJudge.PROMPT,
+                    Set.of("relevance","compliant"),4,3,seconds,true);
+            try { insert(first,"SYSTEM"); } catch (DuplicateKeyException exists) {
+                if (history().isEmpty()) throw exists;
+            }
+            return;
+        }
         var first=new Policy(1,"客服业务裁判",settings.model(),ModelJudge.PROMPT,
                 Set.of("relevance","grounded","compliant","overall"),4,3,Math.clamp(seconds,1,60),settings.ready());
         try{insert(first,"SYSTEM");}catch(DuplicateKeyException ignored){ /* 另一实例已创建初始配置。 */ }
@@ -48,7 +68,7 @@ public class JudgePolicies {
 
     /** @return 最新配置，历史版本不自动迁移到新模型 */
     public Policy current(){
-        return PlanCodec.decode(db.queryForObject("SELECT config FROM aqp_judge_policy ORDER BY version DESC LIMIT 1",
+        return PlanCodec.decode(db.queryForObject("SELECT config FROM "+policyTable()+" ORDER BY version DESC LIMIT 1",
             String.class),Policy.class);
     }
 
@@ -69,6 +89,8 @@ public class JudgePolicies {
         project.lock();
         db.queryForObject("SELECT id FROM aqp_project FOR UPDATE",Long.class);
         if(p.version()!=current().version())throw conflict("裁判配置已变化，请刷新");
+        if (com.ai.aqp.codec.EvaluationWire.PROTOCOL.equals(protocol)
+                && !Set.of("relevance","compliant").containsAll(p.dimensions())) throw invalid("客服不外发知识正文，请仅选相关性与合规性");
         if(p.warn()>=p.pass())throw invalid("预警分数必须低于通过分数");
         if(!settings.model().equals(p.model()) || p.enabled() && !settings.ready())throw invalid("请选择部署端已配置的模型");
         for(String field:List.of("categoryOk","relevance","grounded","compliant","overall","required","prohibited","rationale","faith","cause","claims","correct"))
@@ -87,6 +109,6 @@ public class JudgePolicies {
      * @param actor 发布人
      */
     private void insert(Policy p,String actor){
-        db.update("INSERT INTO aqp_judge_policy(version,config,actor) VALUES(?,?,?)",p.version(),PlanCodec.encode(p),actor);
+        db.update("INSERT INTO "+policyTable()+"(version,config,actor) VALUES(?,?,?)",p.version(),PlanCodec.encode(p),actor);
     }
 }
